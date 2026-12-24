@@ -59,6 +59,95 @@ class CrossExamineTest(unittest.TestCase):
         self.assertEqual({f["policy"] for f in conflicts},
                          {"response_hours[A]", "refund_limit_wan"})
 
+    def by_check(self, findings, check):
+        return [f for f in findings if f["check"] == check]
+
+    def test_month_first_future_date_blocks(self):
+        findings = self.run_exam({"contracts.csv": "contract_id,signed\nK1,12/31/2027\n"})
+        self.assertEqual(self.by_check(findings, "future_date")[0]["count"], 1)
+
+    def test_ambiguous_and_unparseable_dates_are_flagged(self):
+        findings = self.run_exam({"contracts.csv": (
+            "contract_id,signed\nK1,01/02/2026\nK2,02/02/2026\nK3,2026-02-30\nK4,soon\n")})
+        # 02/02 reads the same either way, so only K1 is ambiguous.
+        self.assertEqual(self.by_check(findings, "ambiguous_date")[0]["count"], 1)
+        self.assertEqual(self.by_check(findings, "unparseable_date")[0]["count"], 2)
+        self.assertNotIn("future_date", self.checks(findings))
+
+    PRODUCTS = "sku,prod_nm,off_date\nP01,Widget,2026-03-15\n"
+
+    def test_discontinued_checks_every_order_table(self):
+        findings = self.run_exam({
+            "products.csv": self.PRODUCTS,
+            "sales_01.csv": "order_no,item,dt\nSO1,P01,2026-06-01\n",
+            "sales_02.csv": "order_no,item,dt\nSO2,P01,2026-01-01\n"})
+        self.assertEqual(self.by_check(findings, "discontinued_violation")[0]["count"], 1)
+
+    def test_discontinued_supports_column_aliases(self):
+        findings = self.run_exam({
+            "products.csv": "product_id,product_name,off_date\nP01,Widget,2026-03-15\n",
+            "orders.csv": "order_id,product_id,order_date\nO1,P01,2026-06-01\n"})
+        self.assertEqual(self.by_check(findings, "discontinued_violation")[0]["count"], 1)
+
+    def test_discontinued_ambiguous_order_date_warns(self):
+        findings = self.run_exam({
+            "products.csv": self.PRODUCTS,
+            "sales.csv": "order_no,item,dt\nSO1,P01,01/06/2026\n"})
+        self.assertNotIn("discontinued_violation", self.checks(findings))
+        self.assertEqual(self.by_check(findings, "discontinued_unverified")[0]["count"], 1)
+
+    def test_policy_tier_after_keyword(self):
+        findings = self.run_exam({"a.md": "A级客户响应时限为2小时。",
+                                  "b.md": "响应时限：A级客户4小时。"})
+        self.assertEqual([f["policy"] for f in self.by_check(findings, "policy_conflict")],
+                         ["response_hours[A]"])
+        findings = self.run_exam({"a.md": "A级客户响应时限为2小时。",
+                                  "b.md": "响应时限：B级客户4小时。"})
+        self.assertNotIn("policy_conflict", self.checks(findings))
+
+    def test_code_only_entity_tables_are_indexed(self):
+        findings = self.run_exam({
+            "products.csv": "sku,price\nP01,100\n",
+            "staff.csv": "emp_no,manager_id\nE001,\nE002,E001\n",
+            "sales.csv": "order_no,item,sales\nSO1,P01,E002\nSO2,P99,E002\n"})
+        orphans = self.by_check(findings, "orphan_reference")
+        self.assertEqual([(f["column"], f["count"]) for f in orphans], [("item", 1)])
+
+    def test_code_only_table_does_not_hide_orphans(self):
+        findings = self.run_exam({
+            "customers.csv": "customer_id,company_name\nC1,Acme\n",
+            "customer_payments.csv": "customer_id,amount\nC1,5\nC9,5\n",
+            "orders.csv": "order_id,customer_id,company_name\nO1,C9,Ghost\n"})
+        self.assertEqual(self.by_check(findings, "orphan_reference")[0]["count"], 1)
+
+    def test_repeated_references_are_not_duplicates(self):
+        findings = self.run_exam({
+            "customers.csv": "customer_id,company_name\nC1,Acme\n",
+            "orders.csv": "order_id,customer_id,amount_cny\nO1,C1,5\nO2,C1,6\n",
+            "payments.csv": "payment_id,customer_id\nX1,C1\nX2,C1\n"})
+        self.assertNotIn("block", {f["severity"] for f in findings})
+
+    def test_code_only_duplicates_still_block(self):
+        findings = self.run_exam({"products.csv": "sku,price\nP01,1\nP01,2\n"})
+        self.assertIn("duplicate_entity", self.checks(findings))
+
+    def test_reporting_cycle_without_name_column(self):
+        for col in ("reports_to", "manager_id"):
+            findings = self.run_exam({
+                "staff.csv": f"emp_no,{col}\nE001,E002\nE002,E001\nE003,E001\n"})
+            self.assertEqual(self.by_check(findings, "reporting_cycle")[0]["cycle"],
+                             ["E001", "E002", "E001"])
+
+    def test_reporting_cycle_by_code_with_names(self):
+        findings = self.run_exam({
+            "staff.csv": "emp_no,name,reports_to\nE001,Ann,E002\nE002,Bob,E001\n"})
+        self.assertEqual(self.by_check(findings, "reporting_cycle")[0]["cycle"],
+                         ["Ann", "Bob", "Ann"])
+
+    def test_reports_to_without_identity_is_flagged(self):
+        findings = self.run_exam({"staff.csv": "dept,reports_to\nX,Y\n"})
+        self.assertIn("reporting_cycle_unchecked", self.checks(findings))
+
 
 if __name__ == "__main__":
     unittest.main()
