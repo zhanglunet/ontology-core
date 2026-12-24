@@ -38,6 +38,7 @@ tests/                  # validator tests
 
 ```bash
 python3 tools/validate.py examples/fictional-meeting/ontology
+python3 tools/cross_examine.py <data-dir> --ontology <ontology-dir>
 python3 -m unittest discover -s tests
 ```
 
