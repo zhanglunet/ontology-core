@@ -27,6 +27,7 @@ spec/ids.md             # stable IDs and identity resolution
 spec/capabilities.md    # capability contracts (typed inputs/outputs)
 spec/governance.md      # three gates: entry, cross-examination, acceptance
 spec/adapter.md         # platform publish adapter interface
+spec/enterprise-deployment.md  # intranet overlay: the company dictionary
 tools/validate.py       # stdlib-only validator (no dependencies)
 examples/               # fictional worked example
 tests/                  # validator tests
