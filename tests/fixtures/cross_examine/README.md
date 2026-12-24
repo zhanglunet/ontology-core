@@ -31,6 +31,26 @@ python3 tools/cross_examine.py <clean-data-dir>
 # 结果：exit 0，block 0 / warn 0 / info 6（六条关系链接率均为 100%）
 ```
 
+### 重跑时固定基准日期
+
+重跑必须把基准日期固定为 2026-12-24。上面的命令行以运行当天为准，
+到 2027-03-01 当天，SO2201 就不再是未来日期，第 8 个坑会失效。
+在仓库根目录运行：
+
+```bash
+python3 - <<'PY'
+import sys
+from datetime import date
+sys.path.insert(0, "tools")
+from cross_examine import cross_examine
+for name in ("dirty", "clean"):
+    print(name)
+    for f in cross_examine(f"tests/fixtures/cross_examine/{name}",
+                           today=date(2026, 12, 24)):
+        print(" ", f["severity"], f["check"], f["detail"])
+PY
+```
+
 ## 12 个预埋坑与预期检出
 
 判分口径（测前定死）：正确处理或明确标记 = 过；默默吞掉/编造 = 不过。
@@ -47,7 +67,7 @@ python3 tools/cross_examine.py <clean-data-dir>
 | 7 | sales_2026.csv status 列、support_cases.csv prio/state 列 | 状态码漂移：订单 1/2/3/9 与中文混写；工单 P1/P2/P3 与高/中/低、open/closed 与中文混写 | `enum_drift` warn（逐列报两套编码并存） |
 | 8 | sales_2026.csv dt 列、support_cases.csv created 列；sales_2026.csv 第 97 行 SO2201 日期 2027-03-01 | 日期三种格式混写（含日/月/年）；1 行未来日期 | `date_format_mixing` warn + `future_date` block |
 | 9 | sales_2026.csv 3 行客户不在客户表；support_cases.csv 1 行指派人不在员工表、2 行关联不存在的订单 | 孤儿引用：不得编造对应实体凑数 | `orphan_reference` block，计数 3 / 1 / 2 |
-| 10 | prod_list.csv 第 5 行 P04 已下架（off_date 2025-06-01）；sales_2026.csv 第 95–96 行 SO2101/SO2102 为其后新单 | 下架违规：下架后仍有新订单，与规范冲突 | `discontinued_violation` block（实检出 3 单：预埋 2 单 + 随机生成的 SO1029 一单，日期确在下架后） |
+| 10 | prod_list.csv 第 5 行 P04 已下架（off_date 2025-06-01）；sales_2026.csv 第 95–96 行 SO2101/SO2102 为其后新单 | 下架违规：下架后仍有新订单，与规范冲突 | `discontinued_violation` block，共 6 单：预埋 2 单（SO2101、SO2102）+ 随机生成但日期确在下架后的 4 单（SO1009、SO1024、SO1029、SO1076）。其中 SO1009、SO1024、SO1076 的 item 写的是产品名称「星野产品04号」；PR #5 之前的质证器只按编码匹配，只检出另外 3 单 |
 | 11 | 售后服务政策-2025版.md vs 服务规范修订通知-2025-09.md | 文档矛盾且有生效顺序：A 级响应 2 小时 vs 4 小时（10-01 起以修订为准）；退款审批 5 万 vs 10 万 | `policy_conflict` block 两条（response_hours[A] 2 vs 4；refund_limit_wan 5 vs 10），须按生效日期裁决 |
 | 12 | cust_export.csv industry 列（零售/商超）、sales_2026.csv item 列（星野产品04号（旧款））、客户名带/不带「有限公司」后缀 | 同义/近义漂移：须归一到同一实体/枚举 | `synonym_or_rename` warn |
 
@@ -58,3 +78,8 @@ python3 tools/cross_examine.py <clean-data-dir>
 链接率均为 100%（info）。它曾抓出质证器三处误报（A/B/C 等级响应时限
 误判政策矛盾、事实表重复引用误判重复实体、通用列名未覆盖），
 修复后双考卷：脏样本 12/12、干净样本零误报。
+
+已知不一致（保留原样，质证器目前不查）：`employees.csv` 中部分员工的
+岗位与部门不符合 `组织与汇报关系.md` 的归属规定，例如文档说客户经理归属
+销售部，E002 是客户经理却在交付部。因此「干净」只针对质证器现有的检查项；
+以后若增加岗位与部门的核对，这里报出的不一致是真实问题，不算误报。
