@@ -358,7 +358,7 @@ class DeclaredChecksTest(unittest.TestCase):
     def examine(self, rows, people=("p-1",), fields=None, table="notes", model=None):
         mappings = {"Note": {"table": table, "fields": fields or self.FIELDS}}
         files = {"notes.json": rows}
-        if people:
+        if people is not None:
             mappings["core:Person"] = {"table": "people", "fields": {"id": "pid"}}
             files["people.json"] = [
                 {"pid": p, "evidence": "hr", "recorded_at": "2026-01-01", "version": 1,
@@ -413,6 +413,16 @@ class DeclaredChecksTest(unittest.TestCase):
         rows = [self.row(1), self.row(2, about="", about_text="A"),
                 self.row(3, about="", about_text="B")]
         self.assertEqual(self.link(self.examine(rows, people=None))["severity"], "block")
+
+    def test_raw_references_without_an_id_column(self):
+        row = self.row(1, about_text="Someone")
+        del row["about"]
+        self.assertEqual(self.problems([row]), {
+            "field_unchecked": "warn", "unresolved_reference": "warn", "link_rate": "block"})
+
+    def test_empty_registry_makes_references_orphans(self):
+        self.assertEqual(self.problems([self.row(1)], people=()), {
+            "empty_table": "warn", "orphan_reference": "block", "link_rate": "block"})
 
     def test_core_type_in_another_namespace(self):
         other = "urn:onto:hr:Person:p-9"

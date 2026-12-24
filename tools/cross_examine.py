@@ -671,6 +671,8 @@ class DeclaredChecks:
                          entity=name)
             elif self.tables[table]:
                 present.append((name, mapping, table))
+            else:  # an empty list is still a list: every reference to it is an orphan
+                self.ids.setdefault(self.full_type(name), set())
         if not present:
             self.add("nothing_examined", "block",
                      "no table described in mappings.json has rows in the data, so nothing "
@@ -752,10 +754,10 @@ class DeclaredChecks:
 
         for rel, target in relations.items():
             col, _ = self.column(mapping, table, rel)
-            if col:
-                raw, _ = self.column(mapping, table, f"{rel}_ref")
+            raw, _ = self.column(mapping, table, f"{rel}_ref")
+            if col or raw:
                 self.check_relation(table, rel, col, raw, target)
-            else:
+            if not col:
                 unchecked.append(rel)
         if unchecked:
             self.add("field_unchecked", "warn",
@@ -768,7 +770,7 @@ class DeclaredChecks:
                    if t != "*"]
         linked, invalid, orphans, unverified, unresolved = 0, [], [], 0, []
         for r in rows:
-            value = r[col].strip()
+            value = r[col].strip() if col else ""
             if not value:
                 if raw and r[raw].strip():
                     unresolved.append(r[raw].strip())
@@ -788,7 +790,7 @@ class DeclaredChecks:
                 orphans.append(value)
         should = linked + len(invalid) + len(orphans) + unverified + len(unresolved)
         blank = len(rows) - should
-        where = {"table": table, "column": col}
+        where = {"table": table, "column": col or raw}
         if invalid:
             self.add("invalid_reference", "block",
                      f"{table}.{col}: {len(invalid)} value(s) are not a stable ID of "
@@ -813,7 +815,7 @@ class DeclaredChecks:
         rate = round(linked / should, 3) if should and not unverified else None
         severity = "info" if best >= 0.8 else "warn" if best >= 0.5 else "block"
         self.add("link_rate", severity,
-                 f"{table}.{col} -> {target}: linked {linked}/{should}"
+                 f"{table}.{col or raw} -> {target}: linked {linked}/{should}"
                  + (f" ({unverified} unverified, at best {best:.1%})" if unverified else "")
                  + f"; {blank}/{len(rows)} row(s) carry no reference",
                  linked=linked, should=should, unverified=unverified, blank=blank,
