@@ -1,0 +1,15 @@
+emp_no,name,dept,title,reports_to,email
+E001,员工01,交付部,客户经理,员工02,emp01@example.invalid
+E002,员工02,支持部,产品经理,员工01,emp02@example.invalid
+E003,员工03,产品部,客户经理,,emp03@example.invalid
+E004,员工04,销售部,客户经理,,emp04@example.invalid
+E005,员工05,交付部,工程师,员工02,emp05@example.invalid
+E006,员工06,支持部,客户经理,员工03,emp06@example.invalid
+E007,员工07,产品部,客户经理,员工04,emp07@example.invalid
+E008,员工08,销售部,工程师,员工01,emp08@example.invalid
+E009,员工09,交付部,工程师,员工02,emp09@example.invalid
+E010,员工10,支持部,客户经理,员工03,emp10@example.invalid
+E011,员工11,产品部,工程师,员工04,emp11@example.invalid
+E012,员工12,销售部,客户经理,员工01,emp12@example.invalid
+E005,员工05,客户成功部,工程师,员工01,emp05@example.invalid
+e009,员工09 ,客户成功部,工程师,员工01,emp09@example.invalid
