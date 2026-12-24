@@ -25,12 +25,15 @@ import sys
 from collections import defaultdict
 from datetime import date
 
-NAME_COLS = ("cust_nm", "name", "prod_nm")
-CODE_COLS = ("cust_code", "emp_no", "sku")
+NAME_COLS = ("cust_nm", "name", "prod_nm", "company_name", "product_name")
+CODE_COLS = ("cust_code", "emp_no", "sku", "customer_id", "employee_id", "product_id")
 REF_SPECS = [  # (table hint, column, target kind)
     ("sales", "buyer", "customer"), ("support", "cust", "customer"),
     ("sales", "item", "product"), ("sales", "sales", "staff"),
     ("support", "assignee", "staff"), ("support", "ref_order", "order"),
+    ("orders", "customer_id", "customer"), ("orders", "product_id", "product"),
+    ("orders", "sales_employee_id", "staff"), ("tickets", "customer_id", "customer"),
+    ("tickets", "assignee_id", "staff"), ("tickets", "related_order_id", "order"),
 ]
 SYNONYM_GROUPS = [("零售", "商超"), ("支持部", "客户成功部")]
 
@@ -66,8 +69,8 @@ def finding(check, severity, detail, **kw):
 
 def check_duplicates(tables, out):
     for tname, rows in tables.items():
-        if not rows:
-            continue
+        if not rows or not any(c in rows[0] for c in NAME_COLS):
+            continue  # fact tables repeat references; only entity tables dedupe
         for col in NAME_COLS + CODE_COLS:
             if col not in rows[0]:
                 continue
@@ -107,7 +110,7 @@ def check_reporting_cycle(tables, out):
 
 def check_unit_anomaly(tables, out):
     for tname, rows in tables.items():
-        for col in ("amt", "amount", "price"):
+        for col in ("amt", "amount", "amount_cny", "price", "list_price_cny"):
             if not rows or col not in rows[0]:
                 continue
             vals = []
@@ -180,7 +183,7 @@ def parse_date(v):
 def check_dates(tables, out, today=None):
     today = today or date.today()
     for tname, rows in tables.items():
-        for col in ("dt", "date", "created", "signed", "off_date"):
+        for col in ("dt", "date", "created", "signed", "off_date", "order_date", "created_date", "signed_date", "hire_date"):
             if not rows or col not in rows[0]:
                 continue
             formats, future = defaultdict(int), []
@@ -212,22 +215,28 @@ def entity_keys(tables):
         if not rows:
             continue
         cols = rows[0].keys()
-        if "cust_nm" in cols:
+        if "cust_nm" in cols or "company_name" in cols:
             for r in rows:
-                keys["customer"].add(norm_name(r["cust_nm"]))
-                if r.get("cust_code"):
-                    keys["customer"].add(norm_code(r["cust_code"]))
-        if "emp_no" in cols:
+                keys["customer"].add(norm_name(r.get("cust_nm") or r.get("company_name", "")))
+                for c in ("cust_code", "customer_id"):
+                    if r.get(c):
+                        keys["customer"].add(norm_code(r[c]))
+        if "emp_no" in cols or "employee_id" in cols:
             for r in rows:
                 keys["staff"].add(norm_name(r.get("name", "")))
-                keys["staff"].add(norm_code(r["emp_no"]))
-        if "sku" in cols:
+                for c in ("emp_no", "employee_id"):
+                    if r.get(c):
+                        keys["staff"].add(norm_code(r[c]))
+        if "sku" in cols or "product_id" in cols:
             for r in rows:
-                keys["product"].add(norm_code(r["sku"]))
-                keys["product"].add(norm_name(r.get("prod_nm", "")))
-        if "order_no" in cols:
-            for r in rows:
-                keys["order"].add(r["order_no"].strip())
+                for c in ("sku", "product_id"):
+                    if r.get(c):
+                        keys["product"].add(norm_code(r[c]))
+                keys["product"].add(norm_name(r.get("prod_nm") or r.get("product_name", "")))
+        for c in ("order_no", "order_id"):
+            if c in cols:
+                for r in rows:
+                    keys["order"].add(r[c].strip())
     return keys
 
 
@@ -295,18 +304,25 @@ POLICY_PATTERNS = [
 
 def check_policy_conflicts(docs, out):
     for name, pat in POLICY_PATTERNS:
-        values = {}
+        by_scope = {}
         for fn, text in docs.items():
             for m in pat.finditer(text):
                 val = next(g for g in m.groups() if g is not None)
-                values.setdefault(val, []).append(fn)
-        if len(values) > 1:
-            out.append(finding(
-                "policy_conflict", "block",
-                f"{name}: conflicting values across documents "
-                + "; ".join(f"{v} in {sorted(set(f))}" for v, f in sorted(values.items()))
-                + "; adjudicate by effective date, keep history",
-                policy=name, values={k: sorted(set(v)) for k, v in values.items()}))
+                # Scope by tier (A级/B级/C级) mentioned before the value;
+                # different tiers are different policies, not a conflict.
+                clause = re.split(r"[。；;\n]", text[max(0, m.start() - 60):m.start()])[-1]
+                tiers = re.findall(r"([A-C])\s*级", clause)
+                scope = tiers[-1] if tiers else ""
+                by_scope.setdefault(scope, {}).setdefault(val, []).append(fn)
+        for scope, values in by_scope.items():
+            if len(values) > 1:
+                label = f"{name}[{scope}]" if scope else name
+                out.append(finding(
+                    "policy_conflict", "block",
+                    f"{label}: conflicting values across documents "
+                    + "; ".join(f"{v} in {sorted(set(f))}" for v, f in sorted(values.items()))
+                    + "; adjudicate by effective date, keep history",
+                    policy=label, values={k: sorted(set(v)) for k, v in values.items()}))
 
 
 def check_synonyms(tables, docs, out):

@@ -57,7 +57,7 @@ class CrossExamineTest(unittest.TestCase):
         })
         conflicts = [f for f in findings if f["check"] == "policy_conflict"]
         self.assertEqual({f["policy"] for f in conflicts},
-                         {"response_hours", "refund_limit_wan"})
+                         {"response_hours[A]", "refund_limit_wan"})
 
 
 if __name__ == "__main__":
