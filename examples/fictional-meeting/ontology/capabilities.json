@@ -1,0 +1,1 @@
+{"capabilities":{"create_task_from_decision":{"gate":"review","input":{"from_decision":"core:Decision"},"output":"core:Task","write":true},"list_decisions":{"input":{"meeting":"core:Meeting"},"output":"core:Decision","write":false}}}

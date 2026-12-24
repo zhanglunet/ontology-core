@@ -1,0 +1,1 @@
+{"probes":[{"expect":"Lists only Decision facts with status=pending, each with evidence pointing at the minutes.","question":"Which decisions from meeting urn:onto:meeting:Meeting:demo-001 are still pending?"},{"expect":"Person IDs resolved through the identity registry, not raw names.","question":"Who attended meeting urn:onto:meeting:Meeting:demo-001?"}]}

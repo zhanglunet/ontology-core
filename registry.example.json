@@ -1,0 +1,1 @@
+{"namespaces":[{"capabilities":["create_task_from_decision","list_decisions"],"core_version":"0.1.0","namespace":"meeting","owner":"example-meeting-team","repo":"example/meeting-agent"}],"note":"Registry is a lightweight index, not a data store. Start as a file; service-ify later without changing the shape. Real endpoints and scopes belong in a private overlay."}

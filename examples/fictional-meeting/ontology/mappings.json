@@ -1,0 +1,1 @@
+{"mappings":{"Agenda":{"source":"example_db.agendas"},"Topic":{"source":"example_db.topics"}},"notes":"Fictional table names. Real production mappings belong in a private overlay."}

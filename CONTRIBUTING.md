@@ -1,0 +1,11 @@
+# Contributing
+
+- Core changes are constitutional: adding entities/relations is a minor version; changing meaning or removing concepts is a major version with a migration path and redirects. Core PRs need review from at least two consuming repositories.
+- Domain ontologies live in their own repositories (`ontology/` directory); this repo holds only the shared core, specs, validator, and fictional examples.
+- No real names, company-internal mappings, production schemas, or identity lists in this repo. Examples are fictional.
+- Run before submitting:
+
+```bash
+python3 tools/validate.py examples/fictional-meeting/ontology
+python3 -m unittest discover -s tests
+```
