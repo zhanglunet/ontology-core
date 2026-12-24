@@ -10,7 +10,7 @@ flagged (block/warn), never silently normalized, converted, or dropped.
 
 Checks: duplicate entities (normalized name/code), reporting cycles,
 numeric unit anomalies, enum drift (mixed code systems), date format
-mixing and future dates, orphan references, link rates per relation,
+mixing, ambiguous/unparseable dates and future dates, orphan references, link rates per relation,
 orders after product discontinuation, policy-number conflicts across
 documents, synonym drift, department rename candidates, partial loads.
 
@@ -37,6 +37,15 @@ REF_SPECS = [  # (table hint, column, target kind)
     ("orders", "sales_employee_id", "staff"), ("tickets", "customer_id", "customer"),
     ("tickets", "assignee_id", "staff"), ("tickets", "related_order_id", "order"),
 ]
+CODE_COL_KIND = {"cust_code": "customer", "customer_id": "customer",
+                 "emp_no": "staff", "employee_id": "staff",
+                 "sku": "product", "product_id": "product"}
+KIND_TABLE_HINTS = {"customer": ("cust", "client"), "staff": ("staff", "emp"),
+                    "product": ("prod", "sku", "item")}
+FACT_ID_COLS = ("order_no", "order_id", "ticket_no", "ticket_id")
+ORDER_ID_COLS = ("order_no", "order_id")
+ORDER_ITEM_COLS = ("item", "product_id", "sku")
+ORDER_DATE_COLS = ("dt", "order_date", "date", "created_date")
 SYNONYM_GROUPS = [("零售", "商超"), ("支持部", "客户成功部")]
 
 
@@ -45,9 +54,9 @@ def norm_name(s):
 
 
 def norm_code(s):
-    # Code variants (C030 / CUST-003 / emp01 / E001) canonicalize to the
+    # Code variants (C030 / CUST-003 / C 012 / emp01 / E001) canonicalize to the
     # numeric part within an entity kind; prefix letters are not identity.
-    m = re.match(r"^[A-Za-z]+[-_]?0*(\d+)$", (s or "").strip())
+    m = re.match(r"^[A-Za-z]+[-_\s]*0*(\d+)$", (s or "").strip())
     return str(int(m.group(1))) if m else (s or "").strip().upper()
 
 
@@ -69,15 +78,46 @@ def finding(check, severity, detail, **kw):
     return {"check": check, "severity": severity, "detail": detail, **kw}
 
 
+def first_col(cols, candidates):
+    return next((c for c in candidates if c in cols), None)
+
+
+def is_fact_table(tname, cols):
+    """Orders/tickets reference entities; repeated or unknown codes in them
+    say nothing about the entity tables."""
+    return any(c in cols for c in FACT_ID_COLS) or any(
+        hint in tname and col in cols for hint, col, _ in REF_SPECS)
+
+
+def name_hints_kind(tname, kind):
+    return any(h in tname.lower() for h in KIND_TABLE_HINTS[kind])
+
+
+def own_code_col(tname, cols):
+    """The code column identifying rows of a nameless entity table, or None."""
+    own = [c for c in CODE_COLS if c in cols]
+    if len(own) != 1 or is_fact_table(tname, cols):
+        return None
+    if name_hints_kind(tname, CODE_COL_KIND[own[0]]):
+        return own[0]
+    # Without a table-name hint, any other reference, or an identifier listed
+    # first (payment_id, customer_id), means the code is a foreign key.
+    ids = [c for c in cols if c in REF_CODE_COLS or c == "id"
+           or c.endswith(("_id", "_no", "_code"))]
+    refs = [c for c in cols if c in REF_CODE_COLS]
+    return own[0] if len(refs) == 1 and ids[0] == own[0] else None
+
+
 def check_duplicates(tables, out):
     for tname, rows in tables.items():
         if not rows:
             continue
+        # Fact tables legitimately repeat references; only entity tables
+        # (a name column, or a code column of their own) can hold duplicates.
+        if is_fact_table(tname, rows[0]):
+            continue
         has_name = any(c in rows[0] for c in NAME_COLS)
-        code_cols = [c for c in REF_CODE_COLS if c in rows[0]]
-        # Fact tables repeat references (many code columns, no name);
-        # entity tables have a name column or a single own code column.
-        if not has_name and len(code_cols) != 1:
+        if not has_name and not own_code_col(tname, rows[0]):
             continue
         for col in NAME_COLS + CODE_COLS:
             if col not in rows[0]:
@@ -97,23 +137,69 @@ def check_duplicates(tables, out):
                     extra_rows=sum(len(v) - 1 for v in dups.values())))
 
 
+def find_cycle(edges):
+    """First cycle in {node: [node, ...]} as a node list, or None."""
+    done = set()
+    for start in edges:
+        if start in done:
+            continue
+        path, on_path = [start], {start}
+        stack = [iter(edges[start])]
+        while stack:
+            nxt = next(stack[-1], None)
+            if nxt is None:
+                stack.pop()
+                node = path.pop()
+                on_path.discard(node)
+                done.add(node)
+            elif nxt in on_path:
+                return path[path.index(nxt):]
+            elif nxt not in done:
+                path.append(nxt)
+                on_path.add(nxt)
+                stack.append(iter(edges.get(nxt, ())))
+    return None
+
+
 def check_reporting_cycle(tables, out):
     for tname, rows in tables.items():
-        if not rows or "reports_to" not in rows[0]:
+        if not rows:
             continue
-        name_col = "name" if "name" in rows[0] else None
-        graph = {r[name_col]: r["reports_to"] for r in rows if r.get("reports_to")}
-        for start in graph:
-            seen, cur = [], start
-            while cur in graph and cur not in seen:
-                seen.append(cur)
-                cur = graph[cur]
-            if cur in seen:
-                cycle = seen[seen.index(cur):] + [cur]
-                out.append(finding("reporting_cycle", "block",
-                                   f"{tname}: reporting cycle {' -> '.join(cycle)}",
-                                   table=tname, cycle=cycle))
-                return
+        cols = rows[0]
+        mgr_col = first_col(cols, ("reports_to", "manager_id"))
+        code_col = first_col(cols, ("emp_no", "employee_id"))
+        name_col = first_col(cols, ("name",))
+        if not mgr_col or (mgr_col == "manager_id" and not code_col):
+            continue
+        if not code_col and not name_col:
+            out.append(finding(
+                "reporting_cycle_unchecked", "warn",
+                f"{tname}: has {mgr_col} but no employee code or name column; "
+                "reporting cycles cannot be checked",
+                table=tname, column=mgr_col))
+            continue
+        # Managers may be given by code or by name; one value can match
+        # several rows when the staff table itself has duplicates.
+        by_code, by_name = defaultdict(list), defaultdict(list)
+        for i, r in enumerate(rows):
+            if code_col and (r.get(code_col) or "").strip():
+                by_code[norm_code(r[code_col])].append(i)
+            if name_col and (r.get(name_col) or "").strip():
+                by_name[r[name_col].strip()].append(i)
+        edges = {}
+        for i, r in enumerate(rows):
+            mgr = (r.get(mgr_col) or "").strip()
+            if mgr:
+                named, coded = by_name.get(mgr, []), by_code.get(norm_code(mgr), [])
+                edges[i] = (coded or named) if mgr_col == "manager_id" else (named or coded)
+        cycle = find_cycle(edges)
+        if cycle:
+            labels = [((name_col and rows[i].get(name_col))
+                       or rows[i].get(code_col) or "").strip()
+                      for i in cycle + cycle[:1]]
+            out.append(finding("reporting_cycle", "block",
+                               f"{tname}: reporting cycle {' -> '.join(labels)}",
+                               table=tname, cycle=labels))
 
 
 def check_unit_anomaly(tables, out):
@@ -174,18 +260,21 @@ DATE_PATTERNS = [
 
 
 def parse_date(v):
+    """(format, possible dates). Slash dates with the year last yield both the
+    d/m/Y and m/d/Y readings when both are valid; the caller must not guess."""
     for name, pat in DATE_PATTERNS:
         if pat.match(v):
-            parts = re.split(r"[-/]", v)
-            try:
-                if name == "slash_dmy_or_mdy":
-                    d, m, y = map(int, parts)
-                else:
-                    y, m, d = map(int, parts)
-                return name, date(y, m, d)
-            except ValueError:
-                return name, None
-    return None, None
+            a, b, c = map(int, re.split(r"[-/]", v))
+            readings = ([(c, b, a), (c, a, b)] if name == "slash_dmy_or_mdy"
+                        else [(a, b, c)])
+            dates = set()
+            for y, m, d in readings:
+                try:
+                    dates.add(date(y, m, d))
+                except ValueError:
+                    pass
+            return name, sorted(dates)
+    return None, []
 
 
 def check_dates(tables, out, today=None):
@@ -195,6 +284,7 @@ def check_dates(tables, out, today=None):
             if not rows or col not in rows[0]:
                 continue
             formats, future = defaultdict(int), []
+            ambiguous, unparseable = [], []
             for r in rows:
                 v = (r.get(col) or "").strip()
                 if not v:
@@ -202,14 +292,30 @@ def check_dates(tables, out, today=None):
                 fmt, parsed = parse_date(v)
                 if fmt:
                     formats[fmt] += 1
-                if parsed and parsed > today:
+                if not parsed:
+                    unparseable.append(v)
+                elif parsed[0] > today:  # future under every reading
                     future.append(v)
+                elif len(parsed) > 1:
+                    ambiguous.append(v)
             if len(formats) > 1:
                 out.append(finding(
                     "date_format_mixing", "warn",
                     f"{tname}.{col}: {len(formats)} date formats {dict(formats)}; "
                     "ambiguous d/m/Y vs m/d/Y must be declared, not guessed",
                     table=tname, column=col, formats=dict(formats)))
+            if ambiguous:
+                out.append(finding(
+                    "ambiguous_date", "warn",
+                    f"{tname}.{col}: {len(ambiguous)} date(s) valid as both d/m/Y "
+                    f"and m/d/Y {ambiguous[:5]}; declare the convention",
+                    table=tname, column=col, count=len(ambiguous)))
+            if unparseable:
+                out.append(finding(
+                    "unparseable_date", "warn",
+                    f"{tname}.{col}: {len(unparseable)} value(s) not readable as a "
+                    f"date {unparseable[:5]}; excluded from date checks",
+                    table=tname, column=col, count=len(unparseable)))
             if future:
                 out.append(finding(
                     "future_date", "block",
@@ -219,33 +325,33 @@ def check_dates(tables, out, today=None):
 
 def entity_keys(tables):
     keys = {"customer": set(), "staff": set(), "product": set(), "order": set()}
-    for tname, rows in tables.items():
-        if not rows:
-            continue
-        cols = rows[0].keys()
-        if "cust_nm" in cols or "company_name" in cols:  # customer entity table
+    kinds = [("customer", ("cust_code", "customer_id"), ("cust_nm", "company_name")),
+             ("staff", ("emp_no", "employee_id"), ("name",)),
+             ("product", ("sku", "product_id"), ("prod_nm", "product_name"))]
+    for kind, code_cols, name_cols in kinds:
+        named, code_only = [], []
+        for tname, rows in tables.items():
+            if not rows or is_fact_table(tname, rows[0]):
+                continue
+            has_code = first_col(rows[0], code_cols)
+            if first_col(rows[0], name_cols) and (has_code or kind == "customer"):
+                named.append(rows)
+            elif own_code_col(tname, rows[0]) in code_cols and name_hints_kind(tname, kind):
+                code_only.append(rows)
+        # A nameless table may be a list of references, so it only defines
+        # entities when no named table does; otherwise it could hide orphans.
+        for rows in named or code_only:
             for r in rows:
-                keys["customer"].add(norm_name(r.get("cust_nm") or r.get("company_name", "")))
-                for c in ("cust_code", "customer_id"):
-                    if r.get(c):
-                        keys["customer"].add(norm_code(r[c]))
-        if ("emp_no" in cols or "employee_id" in cols) and "name" in cols:  # staff entity table
-            for r in rows:
-                keys["staff"].add(norm_name(r.get("name", "")))
-                for c in ("emp_no", "employee_id"):
-                    if r.get(c):
-                        keys["staff"].add(norm_code(r[c]))
-        if ("sku" in cols or "product_id" in cols) and \
-                ("prod_nm" in cols or "product_name" in cols):  # product entity table, not orders referencing it
-            for r in rows:
-                for c in ("sku", "product_id"):
-                    if r.get(c):
-                        keys["product"].add(norm_code(r[c]))
-                keys["product"].add(norm_name(r.get("prod_nm") or r.get("product_name", "")))
-        for c in ("order_no", "order_id"):
-            if c in cols:
-                for r in rows:
-                    keys["order"].add(r[c].strip())
+                for c in name_cols:
+                    if norm_name(r.get(c)):
+                        keys[kind].add(norm_name(r[c]))
+                for c in code_cols:
+                    if (r.get(c) or "").strip():
+                        keys[kind].add(norm_code(r[c]))
+    for rows in tables.values():
+        for c in ORDER_ID_COLS:
+            if rows and c in rows[0]:
+                keys["order"].update(r[c].strip() for r in rows if r.get(c))
     return keys
 
 
@@ -281,28 +387,60 @@ def check_refs(tables, out):
 
 
 def check_discontinued(tables, out):
-    products = {}
-    orders = []
-    for tname, rows in tables.items():
-        if rows and "sku" in rows[0] and "off_date" in rows[0]:
-            for r in rows:
-                if (r.get("off_date") or "").strip():
-                    _, off = parse_date(r["off_date"].strip())
-                    products[norm_code(r["sku"])] = (r["sku"], off)
-        if rows and "order_no" in rows[0] and "item" in rows[0]:
-            orders = rows
-    violations = []
-    for r in orders:
-        sku = norm_code(r.get("item", ""))
-        if sku in products and products[sku][1]:
-            _, ordered = parse_date((r.get("dt") or "").strip())
-            if ordered and ordered > products[sku][1]:
-                violations.append((r["order_no"], products[sku][0], r["dt"]))
+    skus, off_dates, names = {}, defaultdict(list), defaultdict(list)
+    for rows in tables.values():
+        code_col = first_col(rows[0], ("sku", "product_id")) if rows else None
+        if not code_col or "off_date" not in rows[0]:
+            continue
+        for r in rows:
+            if not (r.get(code_col) or "").strip():
+                continue
+            code = norm_code(r[code_col])
+            skus.setdefault(code, r[code_col])
+            raw = (r.get("off_date") or "").strip()
+            if raw:  # an unreadable date could be any date
+                off_dates[code] += parse_date(raw)[1] or [date.min, date.max]
+            # Orders may name the product instead of giving its code.
+            for c in ("prod_nm", "product_name"):
+                if norm_name(r.get(c)):
+                    names[norm_name(r[c])].append(code)
+    violations, unverified = [], []
+    for rows in tables.values():
+        if not rows:
+            continue
+        id_col = first_col(rows[0], ORDER_ID_COLS)
+        item_col = first_col(rows[0], ORDER_ITEM_COLS)
+        date_col = first_col(rows[0], ORDER_DATE_COLS)
+        if not (id_col and item_col and date_col):
+            continue
+        for r in rows:
+            coded = [c for c in [norm_code(r.get(item_col))] if c in skus]
+            named = names.get(norm_name(r.get(item_col)), [])
+            # Only a free-form item column leaves code vs name open: a name can
+            # look like another product's code, so keep every reading.
+            matches = coded + named if item_col == "item" else coded or named
+            _, ordered = parse_date((r.get(date_col) or "").strip())
+            if not matches or not ordered:
+                continue
+            matches = list(dict.fromkeys(matches))
+            sku = "/".join(skus[c] for c in matches)
+            # A product without an off date is still on sale.
+            offs = [d for c in matches for d in off_dates.get(c) or [date.max]]
+            if ordered[0] > max(offs):  # a violation under every reading
+                violations.append((r[id_col], sku, r[date_col]))
+            elif ordered[-1] > min(offs):
+                unverified.append((r[id_col], sku, r[date_col]))
     if violations:
         out.append(finding(
             "discontinued_violation", "block",
             f"{len(violations)} order(s) after product discontinuation: {violations[:5]}",
             count=len(violations)))
+    if unverified:
+        out.append(finding(
+            "discontinued_unverified", "warn",
+            f"{len(unverified)} order(s) may be after product discontinuation, "
+            f"depending on the date format or product meant: {unverified[:5]}",
+            count=len(unverified)))
 
 
 POLICY_PATTERNS = [
@@ -316,10 +454,12 @@ def check_policy_conflicts(docs, out):
         by_scope = {}
         for fn, text in docs.items():
             for m in pat.finditer(text):
-                val = next(g for g in m.groups() if g is not None)
-                # Scope by tier (A级/B级/C级) mentioned before the value;
-                # different tiers are different policies, not a conflict.
-                clause = re.split(r"[。；;\n]", text[max(0, m.start() - 60):m.start()])[-1]
+                val = m.group(m.lastindex)
+                # Scope by the nearest tier (A级/B级/C级) before the value, even
+                # inside the match (响应时限：A级客户4小时); different tiers are
+                # different policies, not a conflict.
+                before = text[max(0, m.start() - 60):m.start(m.lastindex)]
+                clause = re.split(r"[。；;\n]", before)[-1]
                 tiers = re.findall(r"([A-C])\s*级", clause)
                 scope = tiers[-1] if tiers else ""
                 by_scope.setdefault(scope, {}).setdefault(val, []).append(fn)

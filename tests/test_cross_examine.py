@@ -59,6 +59,221 @@ class CrossExamineTest(unittest.TestCase):
         self.assertEqual({f["policy"] for f in conflicts},
                          {"response_hours[A]", "refund_limit_wan"})
 
+    def by_check(self, findings, check):
+        return [f for f in findings if f["check"] == check]
+
+    def test_month_first_future_date_blocks(self):
+        findings = self.run_exam({"contracts.csv": "contract_id,signed\nK1,12/31/2027\n"})
+        self.assertEqual(self.by_check(findings, "future_date")[0]["count"], 1)
+
+    def test_ambiguous_and_unparseable_dates_are_flagged(self):
+        findings = self.run_exam({"contracts.csv": (
+            "contract_id,signed\nK1,01/02/2026\nK2,02/02/2026\nK3,2026-02-30\nK4,soon\n")})
+        # 02/02 reads the same either way, so only K1 is ambiguous.
+        self.assertEqual(self.by_check(findings, "ambiguous_date")[0]["count"], 1)
+        self.assertEqual(self.by_check(findings, "unparseable_date")[0]["count"], 2)
+        self.assertNotIn("future_date", self.checks(findings))
+
+    PRODUCTS = "sku,prod_nm,off_date\nP01,Widget,2026-03-15\n"
+
+    def test_discontinued_checks_every_order_table(self):
+        findings = self.run_exam({
+            "products.csv": self.PRODUCTS,
+            "sales_01.csv": "order_no,item,dt\nSO1,P01,2026-06-01\n",
+            "sales_02.csv": "order_no,item,dt\nSO2,P01,2026-01-01\n"})
+        self.assertEqual(self.by_check(findings, "discontinued_violation")[0]["count"], 1)
+
+    def test_discontinued_supports_column_aliases(self):
+        findings = self.run_exam({
+            "products.csv": "product_id,product_name,off_date\nP01,Widget,2026-03-15\n",
+            "orders.csv": "order_id,product_id,order_date\nO1,P01,2026-06-01\n"})
+        self.assertEqual(self.by_check(findings, "discontinued_violation")[0]["count"], 1)
+
+    def test_discontinued_ambiguous_order_date_warns(self):
+        findings = self.run_exam({
+            "products.csv": self.PRODUCTS,
+            "sales.csv": "order_no,item,dt\nSO1,P01,01/06/2026\n"})
+        self.assertNotIn("discontinued_violation", self.checks(findings))
+        self.assertEqual(self.by_check(findings, "discontinued_unverified")[0]["count"], 1)
+
+    def test_discontinued_matches_orders_by_product_name(self):
+        findings = self.run_exam({
+            "products.csv": self.PRODUCTS,
+            "sales.csv": "order_no,item,dt\nSO1,Widget,2026-06-01\nSO2,P01,2026-06-01\n"})
+        self.assertEqual(self.by_check(findings, "discontinued_violation")[0]["count"], 2)
+
+    def test_product_name_that_looks_like_another_code(self):
+        for name in ("365", "P365"):
+            products = ("sku,prod_nm,off_date\n"
+                        f"P365,Widget,2026-03-15\nP02,{name},2026-12-01\n")
+            # A code column means the code.
+            findings = self.run_exam({
+                "products.csv": products,
+                "orders.csv": "order_id,product_id,order_date\nO1,P365,2026-06-01\n"})
+            self.assertEqual(self.by_check(findings, "discontinued_violation")[0]["count"], 1)
+            # A free-form item may mean either product: flag, do not pick one.
+            findings = self.run_exam({
+                "products.csv": products,
+                "sales.csv": f"order_no,item,dt\nSO1,{name},2026-06-01\nSO2,{name},2026-12-20\n"})
+            self.assertEqual(self.by_check(findings, "discontinued_violation")[0]["count"], 1)
+            self.assertEqual(self.by_check(findings, "discontinued_unverified")[0]["count"], 1)
+
+    def test_conflicting_off_dates_are_flagged(self):
+        findings = self.run_exam({
+            "products.csv": "sku,off_date\nP01,2026-03-15\nP-01,2026-12-01\n",
+            "sales.csv": "order_no,item,dt\nSO1,P01,2026-06-01\n"})
+        self.assertEqual(self.by_check(findings, "discontinued_unverified")[0]["count"], 1)
+
+    def test_item_that_may_be_an_active_product_is_unverified(self):
+        findings = self.run_exam({
+            "products.csv": "sku,prod_nm,off_date\nP01,P02,2026-03-15\nP02,Current,\n",
+            "sales.csv": "order_no,item,dt\nSO1,P02,2026-06-01\n"})
+        self.assertNotIn("discontinued_violation", self.checks(findings))
+        self.assertEqual(self.by_check(findings, "discontinued_unverified")[0]["count"], 1)
+
+    def test_blank_off_date_on_duplicate_row_does_not_hide_violation(self):
+        findings = self.run_exam({
+            "products.csv": "sku,off_date\nP01,2026-03-15\nP-01,\n",
+            "sales.csv": "order_no,item,dt\nSO1,P01,2026-06-01\n"})
+        self.assertEqual(self.by_check(findings, "discontinued_violation")[0]["count"], 1)
+
+    def test_manager_id_means_the_code(self):
+        findings = self.run_exam({
+            "staff.csv": "emp_no,name,manager_id\nE001,E002,E002\nE002,Bob,\n"})
+        self.assertNotIn("reporting_cycle", self.checks(findings))
+
+    def test_code_variant_with_space_is_a_duplicate(self):
+        findings = self.run_exam({
+            "customers.csv": "cust_code,cust_nm\nC012,Acme\nC 012,Acme Group\n"})
+        self.assertEqual([f["column"] for f in self.by_check(findings, "duplicate_entity")],
+                         ["cust_code"])
+
+    def test_policy_tier_after_keyword(self):
+        findings = self.run_exam({"a.md": "A级客户响应时限为2小时。",
+                                  "b.md": "响应时限：A级客户4小时。"})
+        self.assertEqual([f["policy"] for f in self.by_check(findings, "policy_conflict")],
+                         ["response_hours[A]"])
+        findings = self.run_exam({"a.md": "A级客户响应时限为2小时。",
+                                  "b.md": "响应时限：B级客户4小时。"})
+        self.assertNotIn("policy_conflict", self.checks(findings))
+
+    def test_code_only_entity_tables_are_indexed(self):
+        findings = self.run_exam({
+            "products.csv": "sku,price\nP01,100\n",
+            "staff.csv": "emp_no,manager_id\nE001,\nE002,E001\n",
+            "sales.csv": "order_no,item,sales\nSO1,P01,E002\nSO2,P99,E002\n"})
+        orphans = self.by_check(findings, "orphan_reference")
+        self.assertEqual([(f["column"], f["count"]) for f in orphans], [("item", 1)])
+
+    def test_code_only_table_does_not_hide_orphans(self):
+        findings = self.run_exam({
+            "customers.csv": "customer_id,company_name\nC1,Acme\n",
+            "customer_payments.csv": "customer_id,amount\nC1,5\nC9,5\n",
+            "orders.csv": "order_id,customer_id,company_name\nO1,C9,Ghost\n"})
+        self.assertEqual(self.by_check(findings, "orphan_reference")[0]["count"], 1)
+
+    def test_repeated_references_are_not_duplicates(self):
+        findings = self.run_exam({
+            "customers.csv": "customer_id,company_name\nC1,Acme\n",
+            "orders.csv": "order_id,customer_id,amount_cny\nO1,C1,5\nO2,C1,6\n",
+            "payments.csv": "payment_id,customer_id\nX1,C1\nX2,C1\n"})
+        self.assertNotIn("block", {f["severity"] for f in findings})
+
+    def test_code_only_duplicates_still_block(self):
+        findings = self.run_exam({"products.csv": "sku,price\nP01,1\nP01,2\n"})
+        self.assertIn("duplicate_entity", self.checks(findings))
+
+    def test_reporting_cycle_without_name_column(self):
+        for col in ("reports_to", "manager_id"):
+            findings = self.run_exam({
+                "staff.csv": f"emp_no,{col}\nE001,E002\nE002,E001\nE003,E001\n"})
+            self.assertEqual(self.by_check(findings, "reporting_cycle")[0]["cycle"],
+                             ["E001", "E002", "E001"])
+
+    def test_reporting_cycle_by_code_with_names(self):
+        findings = self.run_exam({
+            "staff.csv": "emp_no,name,reports_to\nE001,Ann,E002\nE002,Bob,E001\n"})
+        self.assertEqual(self.by_check(findings, "reporting_cycle")[0]["cycle"],
+                         ["Ann", "Bob", "Ann"])
+
+    def test_reports_to_without_identity_is_flagged(self):
+        findings = self.run_exam({"staff.csv": "dept,reports_to\nX,Y\n"})
+        self.assertIn("reporting_cycle_unchecked", self.checks(findings))
+
+
+class FixtureTest(unittest.TestCase):
+    """The 12-trap dirty sample and the clean sample; see the fixtures README."""
+
+    ROOT = os.path.join(os.path.dirname(__file__), "fixtures", "cross_examine")
+
+    @classmethod
+    def setUpClass(cls):
+        # Pinned: trap 8 has a "future" date of 2027-03-01.
+        cls.dirty, cls.clean = (
+            cx.cross_examine(os.path.join(cls.ROOT, name), today=date(2026, 12, 24))
+            for name in ("dirty", "clean"))
+
+    def values(self, check, key, severity="block"):
+        return {(f.get("table"), f.get("column")): f[key] for f in self.dirty
+                if f["check"] == check and f["severity"] == severity}
+
+    def test_trap_01_link_rates(self):
+        rates = {(f["table"], f["column"]): (f["linked"], f["should"])
+                 for f in self.dirty if f["check"] == "link_rate"}
+        self.assertEqual(rates, {
+            ("sales_2026", "buyer"): (93, 96), ("sales_2026", "item"): (88, 96),
+            ("sales_2026", "sales"): (96, 96), ("support_cases", "cust"): (73, 73),
+            ("support_cases", "assignee"): (72, 73),
+            ("support_cases", "ref_order"): (43, 45)})
+
+    def test_traps_02_03_duplicates(self):
+        # cust_nm finds 5 of 6: 虚构客户12（集团） only matches by code.
+        self.assertEqual(self.values("duplicate_entity", "extra_rows"), {
+            ("cust_export", "cust_nm"): 5, ("cust_export", "cust_code"): 6,
+            ("staff_v2", "name"): 2, ("staff_v2", "emp_no"): 2})
+
+    def test_traps_04_12_renames_and_synonyms(self):
+        variants = [f["variants"] for f in self.dirty if f["check"] == "synonym_or_rename"]
+        self.assertCountEqual(variants, [
+            ["零售", "商超"], ["支持部", "客户成功部"], ["星野产品04号（旧款）"]])
+
+    def test_trap_05_reporting_cycle(self):
+        self.assertEqual(self.values("reporting_cycle", "cycle"),
+                         {("staff_v2", None): ["员工01", "员工02", "员工01"]})
+
+    def test_trap_06_unit_mixing(self):
+        self.assertEqual(self.values("unit_anomaly", "count"), {("sales_2026", "amt"): 18})
+
+    def test_trap_07_enum_drift(self):
+        self.assertEqual(set(self.values("enum_drift", "systems", "warn")), {
+            ("sales_2026", "status"), ("support_cases", "prio"), ("support_cases", "state")})
+
+    def test_trap_08_dates(self):
+        date_cols = {("sales_2026", "dt"), ("support_cases", "created")}
+        self.assertEqual(set(self.values("date_format_mixing", "formats", "warn")), date_cols)
+        self.assertEqual(set(self.values("ambiguous_date", "count", "warn")), date_cols)
+        self.assertEqual(self.values("future_date", "count"), {("sales_2026", "dt"): 1})
+
+    def test_trap_09_orphans(self):
+        # item: the 8 orders for the legacy product name, not linked by guess.
+        self.assertEqual(self.values("orphan_reference", "count"), {
+            ("sales_2026", "buyer"): 3, ("sales_2026", "item"): 8,
+            ("support_cases", "assignee"): 1, ("support_cases", "ref_order"): 2})
+
+    def test_trap_10_discontinued(self):
+        self.assertEqual(self.values("discontinued_violation", "count"), {(None, None): 6})
+
+    def test_trap_11_policy_conflicts(self):
+        policies = {f["policy"]: set(f["values"]) for f in self.dirty
+                    if f["check"] == "policy_conflict"}
+        self.assertEqual(policies, {"response_hours[A]": {"2", "4"},
+                                    "refund_limit_wan": {"5", "10"}})
+
+    def test_clean_sample_has_no_false_positives(self):
+        self.assertEqual([f for f in self.clean if f["severity"] != "info"], [])
+        rates = [f["rate"] for f in self.clean if f["check"] == "link_rate"]
+        self.assertEqual(rates, [1.0] * 6)
+
 
 if __name__ == "__main__":
     unittest.main()
