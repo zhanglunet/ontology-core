@@ -29,6 +29,7 @@ spec/governance.md      # three gates: entry, cross-examination, acceptance
 spec/adapter.md         # platform publish adapter interface
 spec/enterprise-deployment.md  # intranet overlay: the company dictionary
 tools/validate.py       # stdlib-only validator (no dependencies)
+tools/cross_examine.py  # gate-2 cross-examination over source data
 examples/               # fictional worked example
 tests/                  # validator tests
 ```
