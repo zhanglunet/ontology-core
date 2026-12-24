@@ -124,6 +124,24 @@ class CrossExamineTest(unittest.TestCase):
             "sales.csv": "order_no,item,dt\nSO1,P01,2026-06-01\n"})
         self.assertEqual(self.by_check(findings, "discontinued_unverified")[0]["count"], 1)
 
+    def test_item_that_may_be_an_active_product_is_unverified(self):
+        findings = self.run_exam({
+            "products.csv": "sku,prod_nm,off_date\nP01,P02,2026-03-15\nP02,Current,\n",
+            "sales.csv": "order_no,item,dt\nSO1,P02,2026-06-01\n"})
+        self.assertNotIn("discontinued_violation", self.checks(findings))
+        self.assertEqual(self.by_check(findings, "discontinued_unverified")[0]["count"], 1)
+
+    def test_blank_off_date_on_duplicate_row_does_not_hide_violation(self):
+        findings = self.run_exam({
+            "products.csv": "sku,off_date\nP01,2026-03-15\nP-01,\n",
+            "sales.csv": "order_no,item,dt\nSO1,P01,2026-06-01\n"})
+        self.assertEqual(self.by_check(findings, "discontinued_violation")[0]["count"], 1)
+
+    def test_manager_id_means_the_code(self):
+        findings = self.run_exam({
+            "staff.csv": "emp_no,name,manager_id\nE001,E002,E002\nE002,Bob,\n"})
+        self.assertNotIn("reporting_cycle", self.checks(findings))
+
     def test_code_variant_with_space_is_a_duplicate(self):
         findings = self.run_exam({
             "customers.csv": "cust_code,cust_nm\nC012,Acme\nC 012,Acme Group\n"})

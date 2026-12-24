@@ -190,7 +190,8 @@ def check_reporting_cycle(tables, out):
         for i, r in enumerate(rows):
             mgr = (r.get(mgr_col) or "").strip()
             if mgr:
-                edges[i] = by_name.get(mgr) or by_code.get(norm_code(mgr)) or []
+                named, coded = by_name.get(mgr, []), by_code.get(norm_code(mgr), [])
+                edges[i] = (coded or named) if mgr_col == "manager_id" else (named or coded)
         cycle = find_cycle(edges)
         if cycle:
             labels = [((name_col and rows[i].get(name_col))
@@ -386,21 +387,23 @@ def check_refs(tables, out):
 
 
 def check_discontinued(tables, out):
-    # Every (sku, off date readings) a value may mean: a name can look like
-    # another product's code, and duplicate rows can disagree on the date.
-    by_code, by_name = defaultdict(list), defaultdict(list)
+    skus, off_dates, names = {}, defaultdict(list), defaultdict(list)
     for rows in tables.values():
         code_col = first_col(rows[0], ("sku", "product_id")) if rows else None
         if not code_col or "off_date" not in rows[0]:
             continue
         for r in rows:
-            _, off = parse_date((r.get("off_date") or "").strip())
-            if off and r.get(code_col):
-                by_code[norm_code(r[code_col])].append((r[code_col], off))
-                # Orders may name the product instead of giving its code.
-                for c in ("prod_nm", "product_name"):
-                    if norm_name(r.get(c)):
-                        by_name[norm_name(r[c])].append((r[code_col], off))
+            if not (r.get(code_col) or "").strip():
+                continue
+            code = norm_code(r[code_col])
+            skus.setdefault(code, r[code_col])
+            raw = (r.get("off_date") or "").strip()
+            if raw:  # an unreadable date could be any date
+                off_dates[code] += parse_date(raw)[1] or [date.min, date.max]
+            # Orders may name the product instead of giving its code.
+            for c in ("prod_nm", "product_name"):
+                if norm_name(r.get(c)):
+                    names[norm_name(r[c])].append(code)
     violations, unverified = [], []
     for rows in tables.values():
         if not rows:
@@ -411,17 +414,21 @@ def check_discontinued(tables, out):
         if not (id_col and item_col and date_col):
             continue
         for r in rows:
-            coded = by_code.get(norm_code(r.get(item_col)), [])
-            named = by_name.get(norm_name(r.get(item_col)), [])
-            # Only a free-form item column leaves code vs name open.
+            coded = [c for c in [norm_code(r.get(item_col))] if c in skus]
+            named = names.get(norm_name(r.get(item_col)), [])
+            # Only a free-form item column leaves code vs name open: a name can
+            # look like another product's code, so keep every reading.
             matches = coded + named if item_col == "item" else coded or named
             _, ordered = parse_date((r.get(date_col) or "").strip())
             if not matches or not ordered:
                 continue
-            sku = "/".join(dict.fromkeys(m[0] for m in matches))
-            if ordered[0] > max(off[-1] for _, off in matches):  # every reading
+            matches = list(dict.fromkeys(matches))
+            sku = "/".join(skus[c] for c in matches)
+            # A product without an off date is still on sale.
+            offs = [d for c in matches for d in off_dates.get(c) or [date.max]]
+            if ordered[0] > max(offs):  # a violation under every reading
                 violations.append((r[id_col], sku, r[date_col]))
-            elif ordered[-1] > min(off[0] for _, off in matches):
+            elif ordered[-1] > min(offs):
                 unverified.append((r[id_col], sku, r[date_col]))
     if violations:
         out.append(finding(
