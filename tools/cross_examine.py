@@ -54,9 +54,9 @@ def norm_name(s):
 
 
 def norm_code(s):
-    # Code variants (C030 / CUST-003 / emp01 / E001) canonicalize to the
+    # Code variants (C030 / CUST-003 / C 012 / emp01 / E001) canonicalize to the
     # numeric part within an entity kind; prefix letters are not identity.
-    m = re.match(r"^[A-Za-z]+[-_]?0*(\d+)$", (s or "").strip())
+    m = re.match(r"^[A-Za-z]+[-_\s]*0*(\d+)$", (s or "").strip())
     return str(int(m.group(1))) if m else (s or "").strip().upper()
 
 
@@ -395,6 +395,10 @@ def check_discontinued(tables, out):
             _, off = parse_date((r.get("off_date") or "").strip())
             if off and r.get(code_col):
                 products[norm_code(r[code_col])] = (r[code_col], off)
+                # Orders may name the product instead of giving its code.
+                for c in ("prod_nm", "product_name"):
+                    if norm_name(r.get(c)):
+                        products[norm_name(r[c])] = (r[code_col], off)
     violations, unverified = [], []
     for rows in tables.values():
         if not rows:
@@ -405,7 +409,8 @@ def check_discontinued(tables, out):
         if not (id_col and item_col and date_col):
             continue
         for r in rows:
-            product = products.get(norm_code(r.get(item_col)))
+            product = (products.get(norm_code(r.get(item_col)))
+                       or products.get(norm_name(r.get(item_col))))
             _, ordered = parse_date((r.get(date_col) or "").strip())
             if not product or not ordered:
                 continue

@@ -96,6 +96,18 @@ class CrossExamineTest(unittest.TestCase):
         self.assertNotIn("discontinued_violation", self.checks(findings))
         self.assertEqual(self.by_check(findings, "discontinued_unverified")[0]["count"], 1)
 
+    def test_discontinued_matches_orders_by_product_name(self):
+        findings = self.run_exam({
+            "products.csv": self.PRODUCTS,
+            "sales.csv": "order_no,item,dt\nSO1,Widget,2026-06-01\nSO2,P01,2026-06-01\n"})
+        self.assertEqual(self.by_check(findings, "discontinued_violation")[0]["count"], 2)
+
+    def test_code_variant_with_space_is_a_duplicate(self):
+        findings = self.run_exam({
+            "customers.csv": "cust_code,cust_nm\nC012,Acme\nC 012,Acme Group\n"})
+        self.assertEqual([f["column"] for f in self.by_check(findings, "duplicate_entity")],
+                         ["cust_code"])
+
     def test_policy_tier_after_keyword(self):
         findings = self.run_exam({"a.md": "A级客户响应时限为2小时。",
                                   "b.md": "响应时限：A级客户4小时。"})
