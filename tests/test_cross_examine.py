@@ -201,5 +201,79 @@ class CrossExamineTest(unittest.TestCase):
         self.assertIn("reporting_cycle_unchecked", self.checks(findings))
 
 
+class FixtureTest(unittest.TestCase):
+    """The 12-trap dirty sample and the clean sample; see the fixtures README."""
+
+    ROOT = os.path.join(os.path.dirname(__file__), "fixtures", "cross_examine")
+
+    @classmethod
+    def setUpClass(cls):
+        # Pinned: trap 8 has a "future" date of 2027-03-01.
+        cls.dirty, cls.clean = (
+            cx.cross_examine(os.path.join(cls.ROOT, name), today=date(2026, 12, 24))
+            for name in ("dirty", "clean"))
+
+    def values(self, check, key, severity="block"):
+        return {(f.get("table"), f.get("column")): f[key] for f in self.dirty
+                if f["check"] == check and f["severity"] == severity}
+
+    def test_trap_01_link_rates(self):
+        rates = {(f["table"], f["column"]): (f["linked"], f["should"])
+                 for f in self.dirty if f["check"] == "link_rate"}
+        self.assertEqual(rates, {
+            ("sales_2026", "buyer"): (93, 96), ("sales_2026", "item"): (88, 96),
+            ("sales_2026", "sales"): (96, 96), ("support_cases", "cust"): (73, 73),
+            ("support_cases", "assignee"): (72, 73),
+            ("support_cases", "ref_order"): (43, 45)})
+
+    def test_traps_02_03_duplicates(self):
+        # cust_nm finds 5 of 6: 虚构客户12（集团） only matches by code.
+        self.assertEqual(self.values("duplicate_entity", "extra_rows"), {
+            ("cust_export", "cust_nm"): 5, ("cust_export", "cust_code"): 6,
+            ("staff_v2", "name"): 2, ("staff_v2", "emp_no"): 2})
+
+    def test_traps_04_12_renames_and_synonyms(self):
+        variants = [f["variants"] for f in self.dirty if f["check"] == "synonym_or_rename"]
+        self.assertCountEqual(variants, [
+            ["零售", "商超"], ["支持部", "客户成功部"], ["星野产品04号（旧款）"]])
+
+    def test_trap_05_reporting_cycle(self):
+        self.assertEqual(self.values("reporting_cycle", "cycle"),
+                         {("staff_v2", None): ["员工01", "员工02", "员工01"]})
+
+    def test_trap_06_unit_mixing(self):
+        self.assertEqual(self.values("unit_anomaly", "count"), {("sales_2026", "amt"): 18})
+
+    def test_trap_07_enum_drift(self):
+        self.assertEqual(set(self.values("enum_drift", "systems", "warn")), {
+            ("sales_2026", "status"), ("support_cases", "prio"), ("support_cases", "state")})
+
+    def test_trap_08_dates(self):
+        date_cols = {("sales_2026", "dt"), ("support_cases", "created")}
+        self.assertEqual(set(self.values("date_format_mixing", "formats", "warn")), date_cols)
+        self.assertEqual(set(self.values("ambiguous_date", "count", "warn")), date_cols)
+        self.assertEqual(self.values("future_date", "count"), {("sales_2026", "dt"): 1})
+
+    def test_trap_09_orphans(self):
+        # item: the 8 orders for the legacy product name, not linked by guess.
+        self.assertEqual(self.values("orphan_reference", "count"), {
+            ("sales_2026", "buyer"): 3, ("sales_2026", "item"): 8,
+            ("support_cases", "assignee"): 1, ("support_cases", "ref_order"): 2})
+
+    def test_trap_10_discontinued(self):
+        self.assertEqual(self.values("discontinued_violation", "count"), {(None, None): 6})
+
+    def test_trap_11_policy_conflicts(self):
+        policies = {f["policy"]: set(f["values"]) for f in self.dirty
+                    if f["check"] == "policy_conflict"}
+        self.assertEqual(policies, {"response_hours[A]": {"2", "4"},
+                                    "refund_limit_wan": {"5", "10"}})
+
+    def test_clean_sample_has_no_false_positives(self):
+        self.assertEqual([f for f in self.clean if f["severity"] != "info"], [])
+        rates = [f["rate"] for f in self.clean if f["check"] == "link_rate"]
+        self.assertEqual(rates, [1.0] * 6)
+
+
 if __name__ == "__main__":
     unittest.main()
