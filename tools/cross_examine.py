@@ -27,6 +27,8 @@ from datetime import date
 
 NAME_COLS = ("cust_nm", "name", "prod_nm", "company_name", "product_name")
 CODE_COLS = ("cust_code", "emp_no", "sku", "customer_id", "employee_id", "product_id")
+REF_CODE_COLS = CODE_COLS + ("assignee_id", "sales_employee_id", "related_order_id",
+                             "account_manager_id", "manager_id")
 REF_SPECS = [  # (table hint, column, target kind)
     ("sales", "buyer", "customer"), ("support", "cust", "customer"),
     ("sales", "item", "product"), ("sales", "sales", "staff"),
@@ -69,8 +71,14 @@ def finding(check, severity, detail, **kw):
 
 def check_duplicates(tables, out):
     for tname, rows in tables.items():
-        if not rows or not any(c in rows[0] for c in NAME_COLS):
-            continue  # fact tables repeat references; only entity tables dedupe
+        if not rows:
+            continue
+        has_name = any(c in rows[0] for c in NAME_COLS)
+        code_cols = [c for c in REF_CODE_COLS if c in rows[0]]
+        # Fact tables repeat references (many code columns, no name);
+        # entity tables have a name column or a single own code column.
+        if not has_name and len(code_cols) != 1:
+            continue
         for col in NAME_COLS + CODE_COLS:
             if col not in rows[0]:
                 continue
@@ -215,19 +223,20 @@ def entity_keys(tables):
         if not rows:
             continue
         cols = rows[0].keys()
-        if "cust_nm" in cols or "company_name" in cols:
+        if "cust_nm" in cols or "company_name" in cols:  # customer entity table
             for r in rows:
                 keys["customer"].add(norm_name(r.get("cust_nm") or r.get("company_name", "")))
                 for c in ("cust_code", "customer_id"):
                     if r.get(c):
                         keys["customer"].add(norm_code(r[c]))
-        if "emp_no" in cols or "employee_id" in cols:
+        if ("emp_no" in cols or "employee_id" in cols) and "name" in cols:  # staff entity table
             for r in rows:
                 keys["staff"].add(norm_name(r.get("name", "")))
                 for c in ("emp_no", "employee_id"):
                     if r.get(c):
                         keys["staff"].add(norm_code(r[c]))
-        if "sku" in cols or "product_id" in cols:
+        if ("sku" in cols or "product_id" in cols) and \
+                ("prod_nm" in cols or "product_name" in cols):  # product entity table, not orders referencing it
             for r in rows:
                 for c in ("sku", "product_id"):
                     if r.get(c):
