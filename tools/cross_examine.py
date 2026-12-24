@@ -84,15 +84,20 @@ def read_rows(path, ext):
     with open(path, encoding="utf-8-sig", newline="") as f:
         if ext == ".csv":
             rows, malformed = [], []
-            for n, r in enumerate(csv.DictReader(f), 1):
+            reader = csv.DictReader(f)
+            repeated = [c for c, n in Counter(reader.fieldnames or []).items() if n > 1]
+            if repeated:  # DictReader would keep only the last of them
+                raise ValueError(f"duplicate column {repeated}")
+            for n, r in enumerate(reader, 1):
                 if None in r or None in r.values():  # too many or too few cells
                     malformed.append(n)
                 rows.append({k: v or "" for k, v in r.items() if k is not None})
             return rows, malformed
         if ext == ".jsonl":
-            records = [json.loads(line) for line in f if line.strip()]
+            records = [json.loads(line, object_pairs_hook=validate.unique_keys)
+                       for line in f if line.strip()]
         else:
-            records = json.load(f)
+            records = json.load(f, object_pairs_hook=validate.unique_keys)
     if not isinstance(records, list) or not all(isinstance(r, dict) for r in records):
         raise ValueError("not a list of records")
     # Records may omit keys; checks look at the first row for the columns.
@@ -452,11 +457,11 @@ def ref_matches(value, kind, keys):
     return norm_name(value) in keys[kind] or norm_code(value) in keys[kind]
 
 
-def check_refs(tables, out, covered):
+def check_refs(tables, out, covered, declared=()):
     keys = entity_keys(tables)
     for hint, col, kind in REF_SPECS:
         for tname, rows in tables.items():
-            if hint not in tname or not rows or col not in rows[0]:
+            if hint not in tname or not rows or col not in rows[0] or (tname, col) in declared:
                 continue
             should = [r for r in rows if (r.get(col) or "").strip()]
             if should:
@@ -640,6 +645,7 @@ class DeclaredChecks:
         self.covered = covered
         self.date_cols = defaultdict(list)
         self.ids = {}
+        self.relations = set()  # (table, column) pairs check_refs must not guess about
 
     def add(self, check, severity, detail, **kw):
         self.out.append(finding(check, severity, detail, **kw))
@@ -766,6 +772,7 @@ class DeclaredChecks:
 
     def check_relation(self, table, rel, col, raw, target):
         rows = self.tables[table]
+        self.relations.update((table, c) for c in (col, raw) if c)
         targets = [self.full_type(t) for t in (target if isinstance(target, list) else [target])
                    if t != "*"]
         linked, invalid, orphans, unverified, unresolved = 0, [], [], 0, []
@@ -845,7 +852,7 @@ def examine(data_dir, load_path=None, today=None, ontology_dir=None, core=None):
     check_enum_drift(tables, out, covered)
     check_dates(tables, out, covered, today=today,
                 extra_cols=declared.date_cols if declared else None)
-    check_refs(tables, out, covered)
+    check_refs(tables, out, covered, declared.relations if declared else ())
     check_discontinued(tables, out, covered)
     check_policy_conflicts(docs, out)
     check_synonyms(tables, docs, out)

@@ -313,6 +313,13 @@ class ReadingTest(unittest.TestCase):
                            ("c.jsonl", "\n".join(map(json.dumps, rows)))):
             self.assertEqual(self.checks({name: text}), {"future_date": "block"})
 
+    def test_repeated_keys_and_columns_block(self):
+        good = {"contracts.csv": "contract_id,signed\nK1,2026-01-01\n"}
+        record = '{"signed": "2099-01-01", "signed": "2026-01-01"}'
+        for name, text in (("a.json", f"[{record}]"), ("a.jsonl", record),
+                           ("a.csv", "signed,signed\n2099-01-01,2026-01-01\n")):
+            self.assertEqual(self.checks({**good, name: text}), {"unread_file": "block"})
+
     def test_same_stem_does_not_hide_a_table(self):
         _, coverage = self.examine({"c.csv": "signed\n2026-01-01\n",
                                     "c.json": '[{"signed": "2026-01-01"}]'})
@@ -355,9 +362,10 @@ class DeclaredChecksTest(unittest.TestCase):
                 "version": 1, "group": None, "about": self.PERSON, "about_text": None,
                 "supersedes": None, **changes}
 
-    def examine(self, rows, people=("p-1",), fields=None, table="notes", model=None):
+    def examine(self, rows, people=("p-1",), fields=None, table="notes", model=None,
+                data_table="notes"):
         mappings = {"Note": {"table": table, "fields": fields or self.FIELDS}}
-        files = {"notes.json": rows}
+        files = {f"{data_table}.json": rows}
         if people is not None:
             mappings["core:Person"] = {"table": "people", "fields": {"id": "pid"}}
             files["people.json"] = [
@@ -413,6 +421,15 @@ class DeclaredChecksTest(unittest.TestCase):
         rows = [self.row(1), self.row(2, about="", about_text="A"),
                 self.row(3, about="", about_text="B")]
         self.assertEqual(self.link(self.examine(rows, people=None))["severity"], "block")
+
+    def test_declared_relation_replaces_the_built_in_guess(self):
+        row = self.row(1, assignee_id=self.PERSON)
+        fields = {**self.FIELDS, "about": "assignee_id"}
+        self.assertEqual(self.problems([row], fields=fields, table="tickets",
+                                       data_table="tickets"), {})
+        row["assignee_id"] = "urn:onto:core:Person:gone"
+        findings = self.examine([row], fields=fields, table="tickets", data_table="tickets")
+        self.assertEqual(sum(f["check"] == "orphan_reference" for f in findings), 1)
 
     def test_raw_references_without_an_id_column(self):
         row = self.row(1, about_text="Someone")
