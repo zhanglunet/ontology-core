@@ -8,31 +8,190 @@ Exit code 0 = valid, 1 = violations found (each printed), 2 = usage/IO error.
 """
 import json
 import os
+import re
 import sys
 
-REQUIRED_FILES = ["manifest.json", "model.json", "capabilities.json", "probes.json"]
+REQUIRED_FILES = ["manifest.json", "model.json", "mappings.json",
+                  "capabilities.json", "aliases.json", "probes.json"]
 MANIFEST_REQUIRED = ["namespace", "core_version", "owner", "data_scope"]
+SCALAR_TYPES = {"string", "integer", "number", "boolean", "date", "datetime"}
+TYPE_SPEC_KEYS = {"type", "list", "optional"}
+URN_RE = re.compile(r"urn:onto:([a-z0-9-]+):([A-Za-z][A-Za-z0-9]*):([A-Za-z0-9][A-Za-z0-9._-]*)")
+URN_IN_TEXT_RE = re.compile(r"urn:onto:[A-Za-z0-9._:-]*", re.IGNORECASE)
+
+
+def unique_keys(pairs):
+    """json.load keeps the last of two equal keys without saying so."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate key {key!r}")
+        result[key] = value
+    return result
 
 
 def load_json(path, errors):
     try:
         with open(path, encoding="utf-8") as f:
-            return json.load(f)
+            doc = json.load(f, object_pairs_hook=unique_keys)
     except FileNotFoundError:
         errors.append(f"missing file: {path}")
-    except json.JSONDecodeError as e:
+        return None
+    except (OSError, ValueError) as e:
         errors.append(f"invalid JSON in {path}: {e}")
-    return None
+        return None
+    if not isinstance(doc, dict):
+        errors.append(f"{path} must contain a JSON object")
+        return None
+    return doc
+
+
+def section(doc, key, where, errors):
+    """doc[key] as a dict of dicts; anything else is reported and left out."""
+    value = doc.get(key, {})
+    if not isinstance(value, dict):
+        errors.append(f"{where}: {key} must be an object")
+        return {}
+    good = {}
+    for name, spec in value.items():
+        if isinstance(spec, dict):
+            good[name] = spec
+        else:
+            errors.append(f"{where}: {key}.{name} must be an object")
+    return good
 
 
 def type_known(ref, core_entities, domain_entities):
     if ref == "*":
         return True
     if isinstance(ref, list):
-        return all(type_known(r, core_entities, domain_entities) for r in ref)
+        return bool(ref) and all(type_known(r, core_entities, domain_entities) for r in ref)
+    if not isinstance(ref, str):
+        return False
     if ref.startswith("core:"):
         return ref[5:] in core_entities
     return ref in domain_entities
+
+
+def check_value_type(ref, where, core_entities, domain_entities, errors):
+    """A capability input/output: an ontology type, a scalar type, or
+    {"type": ..., "list": bool, "optional": bool}."""
+    if isinstance(ref, dict):
+        unknown = sorted(set(ref) - TYPE_SPEC_KEYS)
+        if unknown:
+            errors.append(f"{where} has unknown keys {unknown}")
+        for flag in ("list", "optional"):
+            if not isinstance(ref.get(flag, False), bool):
+                errors.append(f"{where}: {flag} must be true or false")
+        ref = ref.get("type")
+    if isinstance(ref, str) and ref in SCALAR_TYPES:
+        return
+    if not type_known(ref, core_entities, domain_entities):
+        errors.append(f"{where} has unknown type {ref!r}")
+
+
+def urn_error(urn, namespace, core_entities, domain_entities):
+    """Why urn is not a usable stable ID, or None. Types of other namespaces
+    are not known here, so only their format is checked."""
+    m = URN_RE.fullmatch(urn)
+    if not m:
+        return "is not urn:onto:<namespace>:<Type>:<local-id>"
+    ns, etype, _ = m.groups()
+    known = {"core": core_entities, namespace: core_entities | domain_entities}.get(ns)
+    if known is not None and etype not in known:
+        return f"has unknown type {etype!r}"
+    return None
+
+
+def alias_key(text):
+    """Spellings that differ only in case or spacing are the same alias."""
+    return " ".join(text.split()).casefold()
+
+
+def full_model(name, model_entities, core_entities):
+    """(attributes, relations) of an entity, including what it inherits."""
+    chain, seen = [], set()
+    while isinstance(name, str) and name not in seen:
+        seen.add(name)
+        spec = (core_entities.get(name[5:]) if name.startswith("core:")
+                else model_entities.get(name))
+        if not isinstance(spec, dict):
+            break
+        chain.append((name.startswith("core:"), spec))
+        name = spec.get("extends")
+    attributes, relations = {}, {}
+    for is_core, spec in reversed(chain):
+        for merged, key in ((attributes, "attributes"), (relations, "relations")):
+            if isinstance(spec.get(key), dict):
+                merged.update(spec[key])
+        if is_core:  # the core names its own types without a prefix
+            for rel, target in spec.get("relations", {}).items():
+                if isinstance(target, list):
+                    relations[rel] = [f"core:{t}" for t in target]
+                elif target != "*":
+                    relations[rel] = f"core:{target}"
+    return attributes, relations
+
+
+def check_mappings(mappings, model_entities, core_entities, envelope, errors):
+    for name, spec in mappings.items():
+        if name not in model_entities and not (
+                name.startswith("core:") and name[5:] in core_entities):
+            errors.append(f"mappings.json maps unknown entity {name!r}")
+            continue
+        if "table" in spec and not (isinstance(spec["table"], str) and spec["table"].strip()):
+            errors.append(f"mapping {name}: table must be a non-empty string")
+        attributes, relations = full_model(name, model_entities, core_entities)
+        # A relation may also name where the unresolved source text is kept.
+        known = ({"id"} | set(envelope) | set(attributes) | set(relations)
+                 | {f"{r}_ref" for r in relations})
+        for field, column in section_fields(spec, f"mapping {name}", errors).items():
+            if field not in known:
+                errors.append(f"mapping {name}: unknown field {field!r}")
+            if isinstance(column, dict):
+                ok = (set(column) <= {"column", "blank_means"}
+                      and all(isinstance(v, str) and v.strip() for v in column.values()))
+                column = column.get("column") if ok else None
+            if not isinstance(column, str) or not column.strip():
+                errors.append(f"mapping {name}: field {field} needs a column name or "
+                              '{"column": ..., "blank_means": ...}')
+    for name in model_entities:
+        if name not in mappings:
+            errors.append(f"entity {name} has no entry in mappings.json")
+
+
+def section_fields(spec, where, errors):
+    fields = spec.get("fields", {})
+    if not isinstance(fields, dict):
+        errors.append(f"{where}: fields must be an object")
+        return {}
+    return fields
+
+
+def check_aliases(aliases, namespace, core_entities, domain_entities, errors):
+    if not isinstance(aliases, dict):
+        errors.append("aliases.json: aliases must be an object")
+        return
+    seen, ids, names = {}, [], []
+    for alias, target in aliases.items():
+        if not alias.strip() or not isinstance(target, str) or not target.strip():
+            errors.append(f"alias {alias!r} needs a non-empty spelling and target")
+            continue
+        if target.lower().startswith("urn"):
+            ids.append(alias)
+            problem = urn_error(target, namespace, core_entities, domain_entities)
+            if problem:
+                errors.append(f"alias {alias!r} target {target!r} {problem}")
+        else:
+            names.append(alias)
+        first, first_target = seen.setdefault(alias_key(alias), (alias, target))
+        if first_target != target:
+            errors.append(f"aliases {first!r} and {alias!r} are the same spelling but "
+                          f"point to {first_target!r} and {target!r}")
+    # Plain names are fine for a rename table, but next to stable IDs one is
+    # most likely a mistyped ID.
+    if ids and names:
+        errors.append(f"aliases.json mixes stable IDs with plain names; not an ID: {names[:5]}")
 
 
 def validate(ontology_dir, core):
@@ -49,44 +208,80 @@ def validate(ontology_dir, core):
     for field in MANIFEST_REQUIRED:
         if field not in manifest:
             errors.append(f"manifest.json missing field: {field}")
+        elif not manifest[field]:
+            errors.append(f"manifest.json field is empty: {field}")
     if manifest.get("core_version") != core["version"]:
         errors.append(
             f"core_version {manifest.get('core_version')!r} != core {core['version']!r} "
             "(declare the version you extend; upgrade deliberately)"
         )
+    if not isinstance(manifest.get("data_scope", {}), dict):
+        errors.append("manifest.json: data_scope must be an object")
     ns = manifest.get("namespace", "")
-    if not ns or not all(c.islower() or c.isdigit() or c == "-" for c in ns):
+    if not isinstance(ns, str) or not re.fullmatch(r"[a-z0-9-]+", ns):
         errors.append(f"namespace {ns!r} must be lowercase letters/digits/hyphens")
+        ns = ""
+    elif ns == core["namespace"]:
+        errors.append(f"namespace {ns!r} is reserved for the shared core")
 
-    model = docs["model.json"]
-    domain_entities = set(model.get("entities", {}).keys())
-    for name, spec in model.get("entities", {}).items():
+    entities = section(docs["model.json"], "entities", "model.json", errors)
+    domain_entities = set(entities)
+    for name, spec in entities.items():
         if name in core_entities:
             errors.append(f"entity {name} redefines a core concept; extend instead")
         ext = spec.get("extends")
         if ext is not None and not type_known(ext, core_entities, domain_entities):
             errors.append(f"entity {name} extends unknown type {ext!r}")
-        for rel, target in spec.get("relations", {}).items():
+        relations = spec.get("relations", {})
+        if not isinstance(relations, dict):
+            errors.append(f"entity {name}: relations must be an object")
+            relations = {}
+        for rel, target in relations.items():
             if not type_known(target, core_entities, domain_entities):
                 errors.append(f"entity {name} relation {rel} -> unknown type {target!r}")
+        for attr, attr_spec in section(spec, "attributes", f"entity {name}", errors).items():
+            if "enum" in attr_spec and not (
+                    isinstance(attr_spec["enum"], list) and attr_spec["enum"]):
+                errors.append(f"entity {name} attribute {attr}: enum must be a non-empty list")
 
-    caps = docs["capabilities.json"].get("capabilities", {})
+    check_mappings(section(docs["mappings.json"], "mappings", "mappings.json", errors),
+                   entities, core["entities"], core["fact_envelope"]["required"], errors)
+    check_aliases(docs["aliases.json"].get("aliases", {}), ns,
+                  core_entities, domain_entities, errors)
+
+    caps = section(docs["capabilities.json"], "capabilities", "capabilities.json", errors)
     for name, spec in caps.items():
-        for arg, ref in spec.get("input", {}).items():
-            if not type_known(ref, core_entities, domain_entities):
-                errors.append(f"capability {name} input {arg} has unknown type {ref!r}")
-        out = spec.get("output")
-        if out is not None and not type_known(out, core_entities, domain_entities):
-            errors.append(f"capability {name} output has unknown type {out!r}")
+        inputs = spec.get("input", {})
+        if not isinstance(inputs, dict):
+            errors.append(f"capability {name}: input must be an object")
+            inputs = {}
+        for arg, ref in inputs.items():
+            check_value_type(ref, f"capability {name} input {arg}",
+                             core_entities, domain_entities, errors)
+        if spec.get("output") is not None:
+            check_value_type(spec["output"], f"capability {name} output",
+                             core_entities, domain_entities, errors)
+        # An omitted flag must not pass as "read-only".
+        if not isinstance(spec.get("write"), bool):
+            errors.append(f"capability {name} must declare write as true or false")
         if spec.get("write") and spec.get("gate") != "review":
             errors.append(f"capability {name} is a write without gate=review")
 
     probes = docs["probes.json"].get("probes", [])
-    if not probes:
+    if not isinstance(probes, list) or not probes:
         errors.append("probes.json must contain at least one acceptance probe")
+        probes = []
     for i, probe in enumerate(probes):
-        if "question" not in probe or "expect" not in probe:
+        texts = [probe.get(k) for k in ("question", "expect")] if isinstance(probe, dict) else [None]
+        if not all(isinstance(t, str) and t.strip() for t in texts):
             errors.append(f"probe #{i} needs question and expect")
+            continue
+        for text in texts:
+            for urn in URN_IN_TEXT_RE.findall(text):
+                urn = urn.rstrip(".:-_")  # sentence punctuation
+                problem = urn_error(urn, ns, core_entities, domain_entities)
+                if problem:
+                    errors.append(f"probe #{i}: {urn!r} {problem}")
 
     return errors
 

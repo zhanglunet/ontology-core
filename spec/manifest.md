@@ -46,6 +46,37 @@ Rules: no entity may reuse a core name; relation targets must resolve to a core 
 
 ## mappings.json / aliases.json / probes.json
 
-- `mappings.json`: where each entity's facts come from (table, API, file). Real production mappings belong in a private overlay, not a public repo.
-- `aliases.json`: rename history and legacy code values, so normalization is deterministic and reviewable.
+- `mappings.json`: where each entity's facts come from (table, API, file). Every entity in `model.json` needs an entry. Real production mappings belong in a private overlay, not a public repo.
+- `aliases.json`: rename history and legacy code values, so normalization is deterministic and reviewable. Targets are either all stable IDs or all plain names. Two spellings that differ only in case or spacing must have the same target.
 - `probes.json`: questions the loaded ontology must answer, checked at the acceptance gate.
+
+All six files are required. Use an empty `aliases` object if there is nothing to rename.
+
+### Telling gate 2 how to read the data
+
+`tools/cross_examine.py --ontology` checks source data against the model. For that, a mapping names the exported table and the columns that differ from the ontology's own names:
+
+```json
+{
+  "mappings": {
+    "Note": {
+      "table": "notes",
+      "fields": {
+        "id": "note_no",
+        "evidence": "source",
+        "recorded_at": "created_at",
+        "data_scope": {"column": "group", "blank_means": "visible to the whole team"},
+        "about": "person_id",
+        "about_ref": "person_text"
+      }
+    },
+    "core:Person": {"table": "people"}
+  }
+}
+```
+
+- `table`: the file name without its extension (`notes.csv`, `notes.json` or `notes.jsonl`). An entity without a table is reported as unchecked.
+- `fields`: ontology field to source column. A field left out has the same name in the source. The fields are `id`, the four fact-envelope fields (`evidence`, `recorded_at`, `version`, `data_scope`), and the entity's attributes and relations.
+- `<relation>_ref`: the column that keeps the raw text of an unresolved reference (see `ids.md`).
+- `blank_means`: what an empty envelope value stands for. Without it, an empty value blocks.
+- `core:<Type>`: maps a core entity to a table, such as an identity registry export. References to a type without such a table are reported as unverified, not as linked.

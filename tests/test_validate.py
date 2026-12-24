@@ -14,11 +14,15 @@ with open(os.path.join(ROOT, "core", "core.json"), encoding="utf-8") as f:
 EXAMPLE = os.path.join(ROOT, "examples", "fictional-meeting", "ontology")
 
 
-def write_ontology(tmp, manifest=None, model=None, caps=None, probes=None):
+def write_ontology(tmp, manifest=None, model=None, caps=None, probes=None,
+                   mappings=None, aliases=None):
+    model = model or {"entities": {"Widget": {"extends": "core:Document"}}}
     docs = {
         "manifest.json": manifest or {"namespace": "demo", "core_version": CORE["version"],
                                       "owner": "demo-team", "data_scope": {"visibility": "team"}},
-        "model.json": model or {"entities": {"Widget": {"extends": "core:Document"}}},
+        "model.json": model,
+        "mappings.json": mappings or {"mappings": {n: {} for n in model["entities"]}},
+        "aliases.json": aliases or {"aliases": {}},
         "capabilities.json": caps or {"capabilities": {}},
         "probes.json": probes or {"probes": [{"question": "q", "expect": "a"}]},
     }
@@ -58,6 +62,95 @@ class ValidateTest(unittest.TestCase):
             write_ontology(tmp, manifest=manifest)
             errors = v.validate(tmp, CORE)
             self.assertTrue(any("core_version" in e for e in errors), errors)
+
+    def errors_for(self, **docs):
+        with tempfile.TemporaryDirectory() as tmp:
+            return v.validate(write_ontology(tmp, **docs), CORE)
+
+    def assert_blocked(self, text, **docs):
+        errors = self.errors_for(**docs)
+        self.assertTrue(any(text in e for e in errors), errors)
+
+    def manifest(self, **changes):
+        return {"namespace": "demo", "core_version": CORE["version"], "owner": "demo-team",
+                "data_scope": {"visibility": "team"}, **changes}
+
+    def test_every_file_is_required(self):
+        for name in v.REQUIRED_FILES:
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                os.remove(os.path.join(write_ontology(tmp), name))
+                self.assertTrue(any(name in e for e in v.validate(tmp, CORE)))
+
+    def test_duplicate_json_key_blocks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            write_ontology(tmp)
+            with open(os.path.join(tmp, "aliases.json"), "w", encoding="utf-8") as f:
+                f.write('{"aliases": {"A": "X", "A": "Y"}}')
+            errors = v.validate(tmp, CORE)
+            self.assertTrue(any("duplicate key 'A'" in e for e in errors), errors)
+
+    def test_manifest_values(self):
+        self.assert_blocked("reserved", manifest=self.manifest(namespace="core"))
+        self.assert_blocked("is empty: data_scope", manifest=self.manifest(data_scope={}))
+
+    def test_mappings_match_the_model(self):
+        self.assert_blocked("no entry in mappings", mappings={"mappings": {}})
+        self.assert_blocked("unknown entity 'Ghost'",
+                            mappings={"mappings": {"Widget": {}, "Ghost": {}}})
+        self.assert_blocked("unknown field 'colour'",
+                            mappings={"mappings": {"Widget": {"fields": {"colour": "c"}}}})
+        self.assert_blocked("needs a column name",
+                            mappings={"mappings": {"Widget": {"fields": {"id": {"col": "x"}}}}})
+        # authored_by is inherited from core:Document.
+        self.assertEqual(self.errors_for(mappings={"mappings": {"Widget": {
+            "table": "widgets", "fields": {
+                "id": "no", "authored_by": "author", "authored_by_ref": "author_text",
+                "data_scope": {"column": "team", "blank_means": "everyone"}}}}}), [])
+
+    def test_aliases(self):
+        person = "urn:onto:core:Person:p-1"
+        self.assert_blocked("same spelling", aliases={"aliases": {
+            "E. Person": person, "e.  person": "urn:onto:core:Person:p-2"}})
+        self.assert_blocked("unknown type", aliases={"aliases": {"A": "urn:onto:core:Persn:1"}})
+        self.assert_blocked("is not urn:onto", aliases={"aliases": {"A": "urn:onto:core:Person"}})
+        self.assert_blocked("mixes stable IDs", aliases={"aliases": {"A": person, "B": "p-1"}})
+        for good in ({"A": person, "a": person}, {"Old Dept": "New Dept"},
+                     {"A": "urn:onto:other:Thing:1", "B": "urn:onto:demo:Widget:1"}):
+            self.assertEqual(self.errors_for(aliases={"aliases": good}), [])
+
+    def test_empty_enum_blocks(self):
+        self.assert_blocked("non-empty list", model={"entities": {
+            "Widget": {"attributes": {"kind": {"enum": []}}}}})
+
+    def test_probe_content(self):
+        for probe in ({"question": " ", "expect": "a"}, {"question": "q", "expect": ""}, "q"):
+            self.assert_blocked("needs question", probes={"probes": [probe]})
+        self.assert_blocked("unknown type 'Persn'", probes={"probes": [
+            {"question": "Who is urn:onto:core:Persn:1?", "expect": "a"}]})
+        self.assertEqual(self.errors_for(probes={"probes": [
+            {"question": "Is it urn:onto:core:Person:p-1.", "expect": "a"}]}), [])
+
+    def test_omitted_write_flag_blocks(self):
+        self.assert_blocked("must declare write", caps={"capabilities": {"do_it": {}}})
+
+    def test_scalar_and_detailed_types(self):
+        def caps(ref):
+            return {"capabilities": {"find": {"input": {"x": ref}, "output": ref, "write": False}}}
+        for ref in ("string", {"type": "integer", "optional": True},
+                    {"type": "Widget", "list": True}, {"type": ["core:Person", "Widget"]}):
+            self.assertEqual(self.errors_for(caps=caps(ref)), [])
+        for ref in ("text", {}, {"type": "Nope"}, {"type": "string", "lst": True},
+                    {"type": "string", "list": "yes"}, 5, None):
+            self.assertNotEqual(self.errors_for(caps=caps(ref)), [])
+
+    def test_wrong_shapes_are_reported_not_raised(self):
+        for docs in ({"model": {"entities": {"Widget": []}}}, {"caps": {"capabilities": []}},
+                     {"caps": {"capabilities": {"x": 1}}}, {"aliases": {"aliases": []}},
+                     {"mappings": {"mappings": {"Widget": {"fields": []}}}},
+                     {"probes": {"probes": {"question": "q"}}},
+                     {"manifest": self.manifest(namespace=5)}):
+            with self.subTest(docs):
+                self.assertNotEqual(self.errors_for(**docs), [])
 
 
 if __name__ == "__main__":

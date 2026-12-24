@@ -1,7 +1,10 @@
+import io
+import json
 import os
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from datetime import date
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
@@ -273,6 +276,208 @@ class FixtureTest(unittest.TestCase):
         self.assertEqual([f for f in self.clean if f["severity"] != "info"], [])
         rates = [f["rate"] for f in self.clean if f["check"] == "link_rate"]
         self.assertEqual(rates, [1.0] * 6)
+
+
+
+class ReadingTest(unittest.TestCase):
+    def examine(self, files, **kw):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, text in files.items():
+                write(tmp, name, text)
+            return cx.examine(tmp, today=date(2026, 12, 24), **kw)
+
+    def checks(self, files):
+        return {f["check"]: f["severity"] for f in self.examine(files)[0]}
+
+    def test_nothing_to_check_is_not_a_pass(self):
+        self.assertEqual(self.checks({}), {"nothing_examined": "block"})
+        self.assertEqual(self.checks({"notes.md": "hello"}), {"nothing_examined": "block"})
+        self.assertEqual(self.checks({"x.csv": "foo,bar\n1,2\n"}),
+                         {"table_unchecked": "warn", "nothing_examined": "block"})
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
+            self.assertEqual(cx.main(["cross_examine.py", tmp]), 1)
+
+    def test_unread_and_malformed_files_block(self):
+        good = {"contracts.csv": "contract_id,signed\nK1,2026-01-01\n"}
+        self.assertEqual(self.checks(good), {})
+        for name, text in (("a.xlsx", "x"), ("a.json", "{bad"), ("a.json", '{"a": 1}')):
+            self.assertEqual(self.checks({**good, name: text}), {"unread_file": "block"})
+        self.assertEqual(self.checks({**good, "a.csv": "contract_id,signed\nK0,2026-01-01\nK1\n"}),
+                         {"malformed_row": "block"})
+        self.assertEqual(self.checks({**good, "a.csv": "contract_id,signed\n"}),
+                         {"empty_table": "warn"})
+
+    def test_json_tables(self):
+        rows = [{"contract_id": 1}, {"contract_id": 2, "signed": "2027-01-01", "x": None}]
+        for name, text in (("c.json", json.dumps(rows)),
+                           ("c.jsonl", "\n".join(map(json.dumps, rows)))):
+            self.assertEqual(self.checks({name: text}), {"future_date": "block"})
+
+    def test_repeated_keys_and_columns_block(self):
+        good = {"contracts.csv": "contract_id,signed\nK1,2026-01-01\n"}
+        record = '{"signed": "2099-01-01", "signed": "2026-01-01"}'
+        for name, text in (("a.json", f"[{record}]"), ("a.jsonl", record),
+                           ("a.csv", "signed,signed\n2099-01-01,2026-01-01\n")):
+            self.assertEqual(self.checks({**good, name: text}), {"unread_file": "block"})
+
+    def test_same_stem_does_not_hide_a_table(self):
+        _, coverage = self.examine({"c.csv": "signed\n2026-01-01\n",
+                                    "c.json": '[{"signed": "2026-01-01"}]'})
+        self.assertEqual(set(coverage["tables"]), {"c.csv", "c.json"})
+
+    def test_excel_byte_order_mark(self):
+        self.assertEqual(self.checks({"c.csv": "\ufeffsigned\n2027-01-01\n"}),
+                         {"future_date": "block"})
+
+    def test_timestamps(self):
+        for v in ("2026-12-20T13:35:21+00:00", "2026-12-20T13:35:21.5Z", "2026-12-20 13:35",
+                  "2026-12-20T13:35:21+0800"):
+            self.assertEqual(self.checks({"m.csv": f"created_at\n{v}\n2026-01-01\n"}), {}, v)
+        self.assertEqual(self.checks({"m.csv": "created_at\n2099-01-01T00:00:00Z\n"}),
+                         {"future_date": "block"})
+        self.assertEqual(self.checks({"m.csv": "created_at\n2026-01-01T25:00:00Z\n"}),
+                         {"unparseable_date": "warn"})
+
+    def test_known_column_name_is_not_coverage(self):
+        self.assertEqual(self.checks({"orders.csv": "order_id\nO1\nO1\n"}),
+                         {"table_unchecked": "warn", "nothing_examined": "block"})
+        self.assertEqual(self.checks({"p.csv": "price\n1\n"}),
+                         {"table_unchecked": "warn", "nothing_examined": "block"})
+
+    def test_coverage_lists_unchecked_columns(self):
+        _, coverage = self.examine({"c.csv": "signed,colour\n2026-01-01,red\n"})
+        self.assertEqual(coverage["tables"]["c"]["unchecked_columns"], ["colour"])
+
+
+class DeclaredChecksTest(unittest.TestCase):
+    PERSON = "urn:onto:core:Person:p-1"
+    MODEL = {"entities": {"Note": {
+        "attributes": {"kind": {"enum": ["rule", "fact"]}},
+        "relations": {"about": "core:Person", "supersedes": "Note"}}}}
+    FIELDS = {"evidence": "source", "recorded_at": "made", "about_ref": "about_text",
+              "data_scope": {"column": "group", "blank_means": "whole team"}}
+
+    def row(self, n, **changes):
+        return {"id": f"n{n}", "kind": "rule", "source": "minutes", "made": "2026-12-01T08:00:00Z",
+                "version": 1, "group": None, "about": self.PERSON, "about_text": None,
+                "supersedes": None, **changes}
+
+    def examine(self, rows, people=("p-1",), fields=None, table="notes", model=None,
+                data_table="notes"):
+        mappings = {"Note": {"table": table, "fields": fields or self.FIELDS}}
+        files = {f"{data_table}.json": rows}
+        if people is not None:
+            mappings["core:Person"] = {"table": "people", "fields": {"id": "pid"}}
+            files["people.json"] = [
+                {"pid": p, "evidence": "hr", "recorded_at": "2026-01-01", "version": 1,
+                 "data_scope": "team", "member_of": ""} for p in people]
+        ontology = {
+            "manifest.json": {"namespace": "demo", "core_version": "0.1.0", "owner": "o",
+                              "data_scope": {"visibility": "team"}},
+            "model.json": model or self.MODEL, "mappings.json": {"mappings": mappings},
+            "capabilities.json": {}, "aliases.json": {},
+            "probes.json": {"probes": [{"question": "q", "expect": "a"}]}}
+        with tempfile.TemporaryDirectory() as data, tempfile.TemporaryDirectory() as onto:
+            for folder, docs in ((data, files), (onto, ontology)):
+                for name, doc in docs.items():
+                    write(folder, name, json.dumps(doc))
+            return cx.cross_examine(data, today=date(2026, 12, 24), ontology_dir=onto)
+
+    def problems(self, *args, **kw):
+        return {f["check"]: f["severity"] for f in self.examine(*args, **kw)
+                if f["severity"] != "info"}
+
+    def link(self, findings, column="about"):
+        return next(f for f in findings if f["check"] == "link_rate" and f["column"] == column)
+
+    def test_clean_rows_pass(self):
+        rows = [self.row(1), self.row(2, supersedes="n1"),
+                self.row(3, supersedes="urn:onto:demo:Note:n2")]
+        self.assertEqual(self.problems(rows), {})
+        self.assertEqual(self.link(self.examine(rows))["rate"], 1)
+
+    def test_each_planted_error_blocks(self):
+        for changes, check in (
+                ({"made": "2099-01-01T00:00:00Z"}, "future_date"),
+                ({"id": "n1"}, "duplicate_id"), ({"id": ""}, "missing_id"),
+                ({"id": "not valid!"}, "invalid_id"),
+                ({"id": "urn:onto:core:Person:123"}, "invalid_id"),
+                ({"supersedes": "urn:onto:other:Note:n1"}, "invalid_reference"),
+                ({"supersedes": "gone"}, "orphan_reference"),
+                ({"source": ""}, "missing_envelope"),
+                ({"kind": "banana"}, "undeclared_value"),
+                ({"about": "Some Name"}, "invalid_reference"),
+                ({"about": "urn:onto:core:Project:p-1"}, "invalid_reference"),
+                ({"about": "urn:onto:core:Person:nobody"}, "orphan_reference")):
+            with self.subTest(changes):
+                rows = [self.row(i) for i in range(1, 10)] + [self.row(10, **changes)]
+                self.assertEqual(self.problems(rows).get(check), "block")
+
+    def test_unverified_references_are_not_counted_as_linked(self):
+        findings = self.examine([self.row(1)], people=None)
+        link = self.link(findings)
+        self.assertEqual((link["linked"], link["unverified"], link["rate"]), (0, 1, None))
+        self.assertIn("unverified_reference", {f["check"] for f in findings})
+        rows = [self.row(1), self.row(2, about="", about_text="A"),
+                self.row(3, about="", about_text="B")]
+        self.assertEqual(self.link(self.examine(rows, people=None))["severity"], "block")
+
+    def test_declared_relation_replaces_the_built_in_guess(self):
+        row = self.row(1, assignee_id=self.PERSON)
+        fields = {**self.FIELDS, "about": "assignee_id"}
+        self.assertEqual(self.problems([row], fields=fields, table="tickets",
+                                       data_table="tickets"), {})
+        row["assignee_id"] = "urn:onto:core:Person:gone"
+        findings = self.examine([row], fields=fields, table="tickets", data_table="tickets")
+        self.assertEqual(sum(f["check"] == "orphan_reference" for f in findings), 1)
+
+    def test_raw_references_without_an_id_column(self):
+        row = self.row(1, about_text="Someone")
+        del row["about"]
+        self.assertEqual(self.problems([row]), {
+            "field_unchecked": "warn", "unresolved_reference": "warn", "link_rate": "block"})
+
+    def test_empty_registry_makes_references_orphans(self):
+        self.assertEqual(self.problems([self.row(1)], people=()), {
+            "empty_table": "warn", "orphan_reference": "block", "link_rate": "block"})
+
+    def test_core_type_in_another_namespace(self):
+        other = "urn:onto:hr:Person:p-9"
+        rows = [self.row(1, about=other)]
+        self.assertEqual(self.problems(rows), {"unverified_reference": "warn"})
+        self.assertEqual(self.problems(rows, people=("p-1", other)), {})
+
+    def test_link_rate_shows_what_the_denominator_leaves_out(self):
+        link = self.link(self.examine([
+            self.row(1), self.row(2, about="", about_text="Someone"), self.row(3, about="")]))
+        self.assertEqual((link["linked"], link["should"], link["blank"]), (1, 2, 1))
+        self.assertEqual(link["severity"], "warn")
+
+    def test_blank_needs_a_declared_meaning(self):
+        fields = {**self.FIELDS, "data_scope": "group"}
+        self.assertEqual(self.problems([self.row(1)], fields=fields),
+                         {"missing_envelope": "block"})
+
+    def test_missing_columns_and_tables_are_flagged(self):
+        rows = [self.row(1)]
+        del rows[0]["kind"], rows[0]["version"]
+        self.assertEqual(self.problems(rows),
+                         {"missing_envelope": "block", "field_unchecked": "warn"})
+        self.assertEqual(self.problems([self.row(1)], table="other", people=None),
+                         {"entity_unchecked": "warn", "nothing_examined": "block",
+                          "table_unchecked": "warn"})
+
+    def test_inherited_relations_are_checked(self):
+        model = {"entities": {"Note": {"extends": "core:Document"}}}
+        fields = {**self.FIELDS, "authored_by": "about"}
+        del fields["about_ref"]
+        findings = self.examine([self.row(1, about="urn:onto:core:Person:x")],
+                                fields=fields, model=model)
+        self.assertIn("orphan_reference", {f["check"] for f in findings})
+
+    def test_invalid_ontology_blocks(self):
+        self.assertEqual(self.problems([self.row(1)], model={"entities": {"Note": {
+            "relations": {"x": "Nope"}}}}).get("invalid_ontology"), "block")
 
 
 if __name__ == "__main__":

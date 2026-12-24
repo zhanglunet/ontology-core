@@ -19,6 +19,9 @@ The same real-world entity often has several identifiers (e.g. a person: chat ID
 - This is deliberately **not** left to an agent's judgment: field tests with dirty data show normalization and adjudication are exactly where drafting agents fail silently.
 - Unresolved references keep their raw value (`*_ref`) and are reported with a link rate and denominator (linked / should-link). Never fabricate a link, never silently drop the raw value.
 
+- An ID that is well formed but missing from the registry is an orphan. If there is no registry to check against, the reference is unverified. Neither counts as linked.
+- Rows that carry neither an ID nor a raw value are outside the denominator, so their number is reported next to the rate.
+
 ## Link-rate thresholds
 
 | Link rate | Verdict |

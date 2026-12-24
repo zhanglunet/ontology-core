@@ -2,29 +2,38 @@
 """Cross-examination gate (gate 2): deterministic checks over source data.
 
 Usage:
-    python3 tools/cross_examine.py <data-dir> [--load-json load.json]
+    python3 tools/cross_examine.py <data-dir> [--ontology ontology-dir]
+                                   [--load-json load.json]
 
-Scans CSV tables and Markdown docs in <data-dir> and reports findings as
-JSON. Red line: silent errors are zero-tolerance — anything suspicious is
+Scans CSV/JSON/JSONL tables and Markdown docs in <data-dir> and reports
+findings as JSON, plus which columns were covered by a check. Red line: silent errors are zero-tolerance — anything suspicious is
 flagged (block/warn), never silently normalized, converted, or dropped.
 
 Checks: duplicate entities (normalized name/code), reporting cycles,
 numeric unit anomalies, enum drift (mixed code systems), date format
 mixing, ambiguous/unparseable dates and future dates, orphan references, link rates per relation,
 orders after product discontinuation, policy-number conflicts across
-documents, synonym drift, department rename candidates, partial loads.
+documents, synonym drift, department rename candidates, partial loads,
+unread files. With --ontology, tables named in mappings.json are also checked
+against model.json: IDs, fact envelope, enums, references and link rates.
+
+Finding nothing to check is a block finding, never a pass.
 
 Exit code 0 = no block findings, 1 = block findings present, 2 = usage/IO.
 """
+import argparse
 import csv
 import json
 import os
 import re
 import statistics
 import sys
-from collections import defaultdict
-from datetime import date
+from collections import Counter, defaultdict
+from datetime import date, datetime
 
+import validate
+
+CORE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "core", "core.json")
 NAME_COLS = ("cust_nm", "name", "prod_nm", "company_name", "product_name")
 CODE_COLS = ("cust_code", "emp_no", "sku", "customer_id", "employee_id", "product_id")
 REF_CODE_COLS = CODE_COLS + ("assignee_id", "sales_employee_id", "related_order_id",
@@ -60,17 +69,72 @@ def norm_code(s):
     return str(int(m.group(1))) if m else (s or "").strip().upper()
 
 
-def load_tables(data_dir):
-    tables = {}
-    for fn in sorted(os.listdir(data_dir)):
-        if fn.endswith(".csv"):
-            with open(os.path.join(data_dir, fn), encoding="utf-8") as f:
-                tables[fn[:-4]] = list(csv.DictReader(f))
-    docs = {}
-    for fn in sorted(os.listdir(data_dir)):
-        if fn.endswith(".md"):
-            with open(os.path.join(data_dir, fn), encoding="utf-8") as f:
-                docs[fn] = f.read()
+def to_text(value):
+    """JSON cells as the text a CSV export would hold."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    return json.dumps(value, ensure_ascii=False)
+
+
+def read_rows(path, ext):
+    """(rows, line numbers of malformed rows). Raises ValueError if the file
+    is not a table."""
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        if ext == ".csv":
+            rows, malformed = [], []
+            reader = csv.DictReader(f)
+            repeated = [c for c, n in Counter(reader.fieldnames or []).items() if n > 1]
+            if repeated:  # DictReader would keep only the last of them
+                raise ValueError(f"duplicate column {repeated}")
+            for n, r in enumerate(reader, 1):
+                if None in r or None in r.values():  # too many or too few cells
+                    malformed.append(n)
+                rows.append({k: v or "" for k, v in r.items() if k is not None})
+            return rows, malformed
+        if ext == ".jsonl":
+            records = [json.loads(line, object_pairs_hook=validate.unique_keys)
+                       for line in f if line.strip()]
+        else:
+            records = json.load(f, object_pairs_hook=validate.unique_keys)
+    if not isinstance(records, list) or not all(isinstance(r, dict) for r in records):
+        raise ValueError("not a list of records")
+    # Records may omit keys; checks look at the first row for the columns.
+    cols = list(dict.fromkeys(k for r in records for k in r))
+    return [{c: to_text(r.get(c)) for c in cols} for r in records], []
+
+
+def load_tables(data_dir, out):
+    tables, docs = {}, {}
+    names = [fn for fn in sorted(os.listdir(data_dir)) if not fn.startswith(".")]
+    stems = [os.path.splitext(fn)[0] for fn in names
+             if os.path.splitext(fn)[1].lower() in (".csv", ".json", ".jsonl")]
+    for fn in names:
+        path = os.path.join(data_dir, fn)
+        stem, ext = os.path.splitext(fn)
+        ext = ext.lower()
+        try:
+            if ext in (".csv", ".json", ".jsonl") and os.path.isfile(path):
+                rows, malformed = read_rows(path, ext)
+                # memory.csv next to memory.json must not hide one of them.
+                tname = stem if stems.count(stem) == 1 else fn
+                tables[tname] = rows
+                if not rows:
+                    out.append(finding("empty_table", "warn", f"{fn}: no rows", table=tname))
+                if malformed:
+                    out.append(finding(
+                        "malformed_row", "block",
+                        f"{fn}: {len(malformed)} row(s) with more or fewer cells than the "
+                        f"header, rows {malformed[:5]}", table=tname, count=len(malformed)))
+            elif ext == ".md" and os.path.isfile(path):
+                with open(path, encoding="utf-8-sig") as f:
+                    docs[fn] = f.read()
+            else:
+                raise ValueError("not a CSV, JSON, JSONL or Markdown file")
+        except (OSError, ValueError, csv.Error) as e:
+            out.append(finding("unread_file", "block",
+                               f"{fn}: not read ({e}); read rate must be 100%", file=fn))
     return tables, docs
 
 
@@ -108,7 +172,7 @@ def own_code_col(tname, cols):
     return own[0] if len(refs) == 1 and ids[0] == own[0] else None
 
 
-def check_duplicates(tables, out):
+def check_duplicates(tables, out, covered):
     for tname, rows in tables.items():
         if not rows:
             continue
@@ -122,6 +186,7 @@ def check_duplicates(tables, out):
         for col in NAME_COLS + CODE_COLS:
             if col not in rows[0]:
                 continue
+            covered[tname].add(col)
             norm = norm_name if col in NAME_COLS else norm_code
             groups = defaultdict(list)
             for i, r in enumerate(rows):
@@ -161,7 +226,7 @@ def find_cycle(edges):
     return None
 
 
-def check_reporting_cycle(tables, out):
+def check_reporting_cycle(tables, out, covered):
     for tname, rows in tables.items():
         if not rows:
             continue
@@ -180,6 +245,7 @@ def check_reporting_cycle(tables, out):
             continue
         # Managers may be given by code or by name; one value can match
         # several rows when the staff table itself has duplicates.
+        covered[tname].update(c for c in (mgr_col, code_col, name_col) if c)
         by_code, by_name = defaultdict(list), defaultdict(list)
         for i, r in enumerate(rows):
             if code_col and (r.get(code_col) or "").strip():
@@ -202,9 +268,9 @@ def check_reporting_cycle(tables, out):
                                table=tname, cycle=labels))
 
 
-def check_unit_anomaly(tables, out):
+def check_unit_anomaly(tables, out, covered):
     for tname, rows in tables.items():
-        for col in ("amt", "amount", "amount_cny", "price", "list_price_cny"):
+        for col in UNIT_COLS:
             if not rows or col not in rows[0]:
                 continue
             vals = []
@@ -215,6 +281,7 @@ def check_unit_anomaly(tables, out):
                     pass
             if len(vals) < 10:
                 continue
+            covered[tname].add(col)
             med = statistics.median(vals)
             small = [v for v in vals if v < med / 100]
             if small:
@@ -234,9 +301,9 @@ def classify_enum(v):
     return "text"
 
 
-def check_enum_drift(tables, out):
+def check_enum_drift(tables, out, covered):
     for tname, rows in tables.items():
-        for col in ("status", "state", "prio", "priority", "lvl", "level"):
+        for col in ENUM_COLS:
             if not rows or col not in rows[0]:
                 continue
             kinds = defaultdict(set)
@@ -244,6 +311,8 @@ def check_enum_drift(tables, out):
                 v = (r.get(col) or "").strip()
                 if v:
                     kinds[classify_enum(v)].add(v)
+            if kinds:
+                covered[tname].add(col)
             if len(kinds) > 1:
                 out.append(finding(
                     "enum_drift", "warn",
@@ -252,8 +321,14 @@ def check_enum_drift(tables, out):
                     table=tname, column=col, systems=sorted(kinds)))
 
 
+DATE_COLS = ("dt", "date", "created", "signed", "off_date", "order_date", "created_date",
+             "signed_date", "hire_date", "created_at", "recorded_at", "updated_at")
+UNIT_COLS = ("amt", "amount", "amount_cny", "price", "list_price_cny")
+ENUM_COLS = ("status", "state", "prio", "priority", "lvl", "level")
 DATE_PATTERNS = [
     ("iso", re.compile(r"^\d{4}-\d{2}-\d{2}$")),
+    ("iso_datetime", re.compile(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?"
+                                r"(Z|[+-]\d{2}:?\d{2})?$")),
     ("slash_ymd", re.compile(r"^\d{4}/\d{1,2}/\d{1,2}$")),
     ("slash_dmy_or_mdy", re.compile(r"^\d{1,2}/\d{1,2}/\d{4}$")),
 ]
@@ -264,6 +339,9 @@ def parse_date(v):
     d/m/Y and m/d/Y readings when both are valid; the caller must not guess."""
     for name, pat in DATE_PATTERNS:
         if pat.match(v):
+            if name == "iso_datetime":
+                moment = parse_moment(v)
+                return name, [moment.date()] if moment else []
             a, b, c = map(int, re.split(r"[-/]", v))
             readings = ([(c, b, a), (c, a, b)] if name == "slash_dmy_or_mdy"
                         else [(a, b, c)])
@@ -277,10 +355,22 @@ def parse_date(v):
     return None, []
 
 
-def check_dates(tables, out, today=None):
+def parse_moment(v):
+    """An ISO timestamp as a datetime, or None."""
+    text = re.sub(r"Z$", "+00:00", v)
+    text = re.sub(r"([+-]\d{2})(\d{2})$", r"\1:\2", text)
+    # Before Python 3.11 only 3 or 6 fractional digits were accepted.
+    text = re.sub(r"\.(\d+)", lambda m: "." + m.group(1)[:6].ljust(6, "0"), text)
+    try:
+        return datetime.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def check_dates(tables, out, covered, today=None, extra_cols=None):
     today = today or date.today()
     for tname, rows in tables.items():
-        for col in ("dt", "date", "created", "signed", "off_date", "order_date", "created_date", "signed_date", "hire_date"):
+        for col in DATE_COLS + tuple((extra_cols or {}).get(tname, ())):
             if not rows or col not in rows[0]:
                 continue
             formats, future = defaultdict(int), []
@@ -289,7 +379,13 @@ def check_dates(tables, out, today=None):
                 v = (r.get(col) or "").strip()
                 if not v:
                     continue
+                covered[tname].add(col)
                 fmt, parsed = parse_date(v)
+                if fmt == "iso_datetime":
+                    fmt = "iso"  # a time of day does not make the date ambiguous
+                    moment = parse_moment(v)
+                    if moment and moment.tzinfo:  # "today" is local time
+                        parsed = [moment.astimezone().date()]
                 if fmt:
                     formats[fmt] += 1
                 if not parsed:
@@ -361,13 +457,19 @@ def ref_matches(value, kind, keys):
     return norm_name(value) in keys[kind] or norm_code(value) in keys[kind]
 
 
-def check_refs(tables, out):
+def check_refs(tables, out, covered, declared=()):
     keys = entity_keys(tables)
     for hint, col, kind in REF_SPECS:
         for tname, rows in tables.items():
-            if hint not in tname or not rows or col not in rows[0]:
+            if hint not in tname or not rows or col not in rows[0] or (tname, col) in declared:
                 continue
             should = [r for r in rows if (r.get(col) or "").strip()]
+            if should:
+                covered[tname].add(col)
+                if kind == "order":
+                    for target, target_rows in tables.items():
+                        covered[target].update(
+                            c for c in ORDER_ID_COLS if target_rows and c in target_rows[0])
             orphans = [r[col] for r in should if not ref_matches(r[col], kind, keys)]
             linked = len(should) - len(orphans)
             rate = linked / len(should) if should else 1.0
@@ -386,7 +488,7 @@ def check_refs(tables, out):
                     table=tname, column=col, count=len(orphans)))
 
 
-def check_discontinued(tables, out):
+def check_discontinued(tables, out, covered):
     skus, off_dates, names = {}, defaultdict(list), defaultdict(list)
     for rows in tables.values():
         code_col = first_col(rows[0], ("sku", "product_id")) if rows else None
@@ -405,7 +507,7 @@ def check_discontinued(tables, out):
                 if norm_name(r.get(c)):
                     names[norm_name(r[c])].append(code)
     violations, unverified = [], []
-    for rows in tables.values():
+    for tname, rows in tables.items():
         if not rows:
             continue
         id_col = first_col(rows[0], ORDER_ID_COLS)
@@ -422,6 +524,7 @@ def check_discontinued(tables, out):
             _, ordered = parse_date((r.get(date_col) or "").strip())
             if not matches or not ordered:
                 continue
+            covered[tname].update((item_col, date_col))
             matches = list(dict.fromkeys(matches))
             sku = "/".join(skus[c] for c in matches)
             # A product without an off date is still on sale.
@@ -517,33 +620,286 @@ def check_load(load_path, out):
                 error=err))
 
 
-def cross_examine(data_dir, load_path=None, today=None):
-    tables, docs = load_tables(data_dir)
+def field_column(mapping, field):
+    """(source column, declared meaning of a blank) for an ontology field."""
+    column = mapping.get("fields", {}).get(field, field)
+    if isinstance(column, dict):
+        return column["column"], column.get("blank_means")
+    return column, None
+
+
+def samples(values):
+    return sorted(set(values))[:5]
+
+
+class DeclaredChecks:
+    """Checks tables against the ontology/ directory that describes them."""
+
+    def __init__(self, ontology_dir, core, tables, out, covered):
+        def read(name):
+            return validate.load_json(os.path.join(ontology_dir, name), [])
+        self.core, self.tables, self.out = core, tables, out
+        self.namespace = read("manifest.json")["namespace"]
+        self.model = read("model.json").get("entities", {})
+        self.mappings = read("mappings.json").get("mappings", {})
+        self.covered = covered
+        self.date_cols = defaultdict(list)
+        self.ids = {}
+        self.relations = set()  # (table, column) pairs check_refs must not guess about
+
+    def add(self, check, severity, detail, **kw):
+        self.out.append(finding(check, severity, detail, **kw))
+
+    def full_type(self, name):
+        """(namespace, type) of a type reference in the model or mappings."""
+        return ("core", name[5:]) if name.startswith("core:") else (self.namespace, name)
+
+    def full_id(self, value, ns, etype):
+        value = value.strip()
+        return value if value.startswith("urn:") else f"urn:onto:{ns}:{etype}:{value}"
+
+    @staticmethod
+    def is_a(urn, targets):
+        """Whether urn is a stable ID of one of the (namespace, type) targets;
+        no targets means any type."""
+        m = validate.URN_RE.fullmatch(urn)
+        return bool(m) and (not targets or any(
+            m.group(2) == etype and ns in ("core", m.group(1)) for ns, etype in targets))
+
+    def run(self):
+        present = []
+        for name, mapping in self.mappings.items():
+            table = mapping.get("table")
+            if table not in self.tables:
+                self.add("entity_unchecked", "warn",
+                         f"{name}: " + (f"table {table!r} is not in the data" if table else
+                                        "mappings.json names no table") + "; not checked",
+                         entity=name)
+            elif self.tables[table]:
+                present.append((name, mapping, table))
+            else:  # an empty list is still a list: every reference to it is an orphan
+                self.ids.setdefault(self.full_type(name), set())
+        if not present:
+            self.add("nothing_examined", "block",
+                     "no table described in mappings.json has rows in the data, so nothing "
+                     "was checked against the ontology; this is not a pass")
+        for name, mapping, table in present:
+            self.check_ids(name, mapping, table)
+        for name, mapping, table in present:
+            self.check_entity(name, mapping, table)
+
+    def column(self, mapping, table, field):
+        """(column or None if the table lacks it, meaning of a blank)."""
+        column, blank_means = field_column(mapping, field)
+        if column not in self.tables[table][0]:
+            return None, blank_means
+        self.covered[table].add(column)
+        return column, blank_means
+
+    def check_ids(self, name, mapping, table):
+        ns, etype = self.full_type(name)
+        rows = self.tables[table]
+        col, _ = self.column(mapping, table, "id")
+        if not col:
+            self.add("missing_id", "block", f"{table}: no ID column for {name}",
+                     table=table, entity=name)
+            return
+        values = [self.full_id(r[col], ns, etype) for r in rows if r[col].strip()]
+        if len(values) < len(rows):
+            self.add("missing_id", "block",
+                     f"{table}.{col}: {len(rows) - len(values)} row(s) without an ID",
+                     table=table, column=col, count=len(rows) - len(values))
+        # Core types may carry the namespace of the repository that owns the fact.
+        invalid = [v for v in values if not self.is_a(v, [(ns, etype)])]
+        if invalid:
+            self.add("invalid_id", "block",
+                     f"{table}.{col}: {len(invalid)} value(s) are not a stable ID of {name} "
+                     f"{samples(invalid)}", table=table, column=col, count=len(invalid))
+        repeated = [v for v, n in Counter(values).items() if n > 1]
+        if repeated:
+            self.add("duplicate_id", "block",
+                     f"{table}.{col}: {len(repeated)} ID(s) used more than once "
+                     f"{samples(repeated)}", table=table, column=col, count=len(repeated))
+        self.ids.setdefault((ns, etype), set())
+        for v in set(values) - set(invalid):
+            self.ids.setdefault(validate.URN_RE.fullmatch(v).groups()[:2], set()).add(v)
+
+    def check_entity(self, name, mapping, table):
+        attributes, relations = validate.full_model(name, self.model, self.core["entities"])
+        rows = self.tables[table]
+        unchecked = []
+
+        for field in self.core["fact_envelope"]["required"]:
+            col, blank_means = self.column(mapping, table, field)
+            if not col:
+                self.add("missing_envelope", "block",
+                         f"{table}: no column for {field}; every fact needs it "
+                         "(name the source column in mappings.json fields)",
+                         table=table, field=field)
+                continue
+            if field == "recorded_at" and col not in DATE_COLS:
+                self.date_cols[table].append(col)
+            blank = sum(not r[col].strip() for r in rows)
+            if blank:
+                self.add("missing_envelope", "info" if blank_means else "block",
+                         f"{table}.{col}: {blank}/{len(rows)} row(s) without {field}"
+                         + (f"; declared to mean {blank_means!r}" if blank_means else ""),
+                         table=table, column=col, field=field, count=blank)
+
+        for attr, spec in attributes.items():
+            col, _ = self.column(mapping, table, attr)
+            if not col:
+                unchecked.append(attr)
+            elif "enum" in spec:
+                allowed = {to_text(v) for v in spec["enum"]}
+                bad = [r[col] for r in rows if r[col].strip() and r[col].strip() not in allowed]
+                if bad:
+                    self.add("undeclared_value", "block",
+                             f"{table}.{col}: {len(bad)} value(s) outside the declared enum "
+                             f"{samples(bad)}", table=table, column=col, count=len(bad))
+
+        for rel, target in relations.items():
+            col, _ = self.column(mapping, table, rel)
+            raw, _ = self.column(mapping, table, f"{rel}_ref")
+            if col or raw:
+                self.check_relation(table, rel, col, raw, target)
+            if not col:
+                unchecked.append(rel)
+        if unchecked:
+            self.add("field_unchecked", "warn",
+                     f"{table}: {name} declares {unchecked} but the data has no such "
+                     "column; not checked", table=table, fields=unchecked)
+
+    def check_relation(self, table, rel, col, raw, target):
+        rows = self.tables[table]
+        self.relations.update((table, c) for c in (col, raw) if c)
+        targets = [self.full_type(t) for t in (target if isinstance(target, list) else [target])
+                   if t != "*"]
+        linked, invalid, orphans, unverified, unresolved = 0, [], [], 0, []
+        for r in rows:
+            value = r[col].strip() if col else ""
+            if not value:
+                if raw and r[raw].strip():
+                    unresolved.append(r[raw].strip())
+                continue
+            # A bare local ID is only clear within this repository's own types.
+            if len(targets) == 1 and targets[0][0] != "core":
+                value = self.full_id(value, *targets[0])
+            if not self.is_a(value, targets):
+                invalid.append(value)
+                continue
+            known = self.ids.get(validate.URN_RE.fullmatch(value).groups()[:2])
+            if known is None:
+                unverified += 1
+            elif value in known:
+                linked += 1
+            else:
+                orphans.append(value)
+        should = linked + len(invalid) + len(orphans) + unverified + len(unresolved)
+        blank = len(rows) - should
+        where = {"table": table, "column": col or raw}
+        if invalid:
+            self.add("invalid_reference", "block",
+                     f"{table}.{col}: {len(invalid)} value(s) are not a stable ID of "
+                     f"{target} {samples(invalid)}", count=len(invalid), **where)
+        if orphans:
+            self.add("orphan_reference", "block",
+                     f"{table}.{col}: {len(orphans)} reference(s) to unknown {target} "
+                     f"{samples(orphans)}; flagged, no entity fabricated",
+                     count=len(orphans), **where)
+        if unverified:
+            self.add("unverified_reference", "warn",
+                     f"{table}.{col}: {unverified} reference(s) to {target} are well formed, "
+                     "but the data has no list to check them against; not counted as linked",
+                     count=unverified, **where)
+        if unresolved:
+            self.add("unresolved_reference", "warn",
+                     f"{table}.{raw}: {len(unresolved)} reference(s) kept as raw text "
+                     f"{samples(unresolved)}", count=len(unresolved), table=table, column=raw)
+        # Unverified references may or may not link, so there is no single rate;
+        # the verdict uses the best case and unverified_reference warns.
+        best = (linked + unverified) / should if should else 1.0
+        rate = round(linked / should, 3) if should and not unverified else None
+        severity = "info" if best >= 0.8 else "warn" if best >= 0.5 else "block"
+        self.add("link_rate", severity,
+                 f"{table}.{col or raw} -> {target}: linked {linked}/{should}"
+                 + (f" ({unverified} unverified, at best {best:.1%})" if unverified else "")
+                 + f"; {blank}/{len(rows)} row(s) carry no reference",
+                 linked=linked, should=should, unverified=unverified, blank=blank,
+                 rate=rate, **where)
+
+
+def examine(data_dir, load_path=None, today=None, ontology_dir=None, core=None):
+    """(findings, coverage): coverage lists the columns no check looked at."""
     out = []
-    check_duplicates(tables, out)
-    check_reporting_cycle(tables, out)
-    check_unit_anomaly(tables, out)
-    check_enum_drift(tables, out)
-    check_dates(tables, out, today=today)
-    check_refs(tables, out)
-    check_discontinued(tables, out)
+    tables, docs = load_tables(data_dir, out)
+    declared, covered = None, defaultdict(set)
+    if ontology_dir:
+        if core is None:
+            with open(CORE_PATH, encoding="utf-8") as f:
+                core = json.load(f)
+        errors = validate.validate(ontology_dir, core)
+        if errors:
+            out.append(finding("invalid_ontology", "block",
+                               f"{ontology_dir} fails validate.py, so the data was not "
+                               f"checked against it: {errors[:5]}", errors=errors))
+        else:
+            declared = DeclaredChecks(ontology_dir, core, tables, out, covered)
+            declared.run()
+    check_duplicates(tables, out, covered)
+    check_reporting_cycle(tables, out, covered)
+    check_unit_anomaly(tables, out, covered)
+    check_enum_drift(tables, out, covered)
+    check_dates(tables, out, covered, today=today,
+                extra_cols=declared.date_cols if declared else None)
+    check_refs(tables, out, covered, declared.relations if declared else ())
+    check_discontinued(tables, out, covered)
     check_policy_conflicts(docs, out)
     check_synonyms(tables, docs, out)
     check_load(load_path, out)
-    return out
+
+    coverage = {"tables": {}, "documents": len(docs)}
+    for tname, rows in tables.items():
+        cols = list(rows[0]) if rows else []
+        checked = [c for c in cols if c in covered[tname]]
+        coverage["tables"][tname] = {
+            "rows": len(rows), "checked_columns": checked,
+            "unchecked_columns": [c for c in cols if c not in checked]}
+        if rows and not checked:
+            out.append(finding("table_unchecked", "warn",
+                               f"{tname}: no check applied to any column; describe the "
+                               "table in an ontology/ directory and pass --ontology",
+                               table=tname))
+    has_policy = any(pat.search(text) for _, pat in POLICY_PATTERNS for text in docs.values())
+    if not has_policy and not any(t["checked_columns"] for t in coverage["tables"].values()):
+        out.append(finding("nothing_examined", "block",
+                           f"{len(tables)} table(s) and {len(docs)} document(s) read, but "
+                           "nothing in them could be checked; this is not a pass"))
+    return out, coverage
+
+
+def cross_examine(data_dir, load_path=None, today=None, ontology_dir=None):
+    return examine(data_dir, load_path, today, ontology_dir)[0]
 
 
 def main(argv):
-    if len(argv) < 2:
-        print(__doc__, file=sys.stderr)
-        return 2
-    load_path = argv[argv.index("--load-json") + 1] if "--load-json" in argv else None
-    findings = cross_examine(argv[1], load_path=load_path)
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("data_dir")
+    parser.add_argument("--ontology", help="ontology/ directory describing the tables")
+    parser.add_argument("--load-json", help="load record from the platform")
+    args = parser.parse_args(argv[1:])
+    if args.ontology and not os.path.isdir(args.ontology):
+        parser.error(f"not a directory: {args.ontology}")
+    try:
+        findings, coverage = examine(args.data_dir, args.load_json, ontology_dir=args.ontology)
+    except (OSError, json.JSONDecodeError) as e:
+        parser.error(str(e))
     blocks = [f for f in findings if f["severity"] == "block"]
     print(json.dumps({"findings": findings,
                       "summary": {"block": len(blocks),
                                   "warn": sum(1 for f in findings if f["severity"] == "warn"),
-                                  "info": sum(1 for f in findings if f["severity"] == "info")}},
+                                  "info": sum(1 for f in findings if f["severity"] == "info")},
+                      "coverage": coverage},
                      indent=2, ensure_ascii=False))
     return 1 if blocks else 0
 
