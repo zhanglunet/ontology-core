@@ -102,11 +102,27 @@ class CrossExamineTest(unittest.TestCase):
             "sales.csv": "order_no,item,dt\nSO1,Widget,2026-06-01\nSO2,P01,2026-06-01\n"})
         self.assertEqual(self.by_check(findings, "discontinued_violation")[0]["count"], 2)
 
-    def test_product_name_does_not_shadow_another_code(self):
+    def test_product_name_that_looks_like_another_code(self):
+        for name in ("365", "P365"):
+            products = ("sku,prod_nm,off_date\n"
+                        f"P365,Widget,2026-03-15\nP02,{name},2026-12-01\n")
+            # A code column means the code.
+            findings = self.run_exam({
+                "products.csv": products,
+                "orders.csv": "order_id,product_id,order_date\nO1,P365,2026-06-01\n"})
+            self.assertEqual(self.by_check(findings, "discontinued_violation")[0]["count"], 1)
+            # A free-form item may mean either product: flag, do not pick one.
+            findings = self.run_exam({
+                "products.csv": products,
+                "sales.csv": f"order_no,item,dt\nSO1,{name},2026-06-01\nSO2,{name},2026-12-20\n"})
+            self.assertEqual(self.by_check(findings, "discontinued_violation")[0]["count"], 1)
+            self.assertEqual(self.by_check(findings, "discontinued_unverified")[0]["count"], 1)
+
+    def test_conflicting_off_dates_are_flagged(self):
         findings = self.run_exam({
-            "products.csv": "sku,prod_nm,off_date\nP365,Widget,2026-03-15\nP02,365,2026-12-01\n",
-            "sales.csv": "order_no,item,dt\nSO1,P365,2026-06-01\nSO2,365,2026-06-01\n"})
-        self.assertEqual(self.by_check(findings, "discontinued_violation")[0]["count"], 1)
+            "products.csv": "sku,off_date\nP01,2026-03-15\nP-01,2026-12-01\n",
+            "sales.csv": "order_no,item,dt\nSO1,P01,2026-06-01\n"})
+        self.assertEqual(self.by_check(findings, "discontinued_unverified")[0]["count"], 1)
 
     def test_code_variant_with_space_is_a_duplicate(self):
         findings = self.run_exam({

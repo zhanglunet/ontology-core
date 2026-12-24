@@ -386,7 +386,9 @@ def check_refs(tables, out):
 
 
 def check_discontinued(tables, out):
-    by_code, by_name = {}, {}  # separate: a name may look like another's code
+    # Every (sku, off date readings) a value may mean: a name can look like
+    # another product's code, and duplicate rows can disagree on the date.
+    by_code, by_name = defaultdict(list), defaultdict(list)
     for rows in tables.values():
         code_col = first_col(rows[0], ("sku", "product_id")) if rows else None
         if not code_col or "off_date" not in rows[0]:
@@ -394,11 +396,11 @@ def check_discontinued(tables, out):
         for r in rows:
             _, off = parse_date((r.get("off_date") or "").strip())
             if off and r.get(code_col):
-                by_code[norm_code(r[code_col])] = (r[code_col], off)
+                by_code[norm_code(r[code_col])].append((r[code_col], off))
                 # Orders may name the product instead of giving its code.
                 for c in ("prod_nm", "product_name"):
                     if norm_name(r.get(c)):
-                        by_name[norm_name(r[c])] = (r[code_col], off)
+                        by_name[norm_name(r[c])].append((r[code_col], off))
     violations, unverified = [], []
     for rows in tables.values():
         if not rows:
@@ -409,15 +411,17 @@ def check_discontinued(tables, out):
         if not (id_col and item_col and date_col):
             continue
         for r in rows:
-            product = (by_name.get(norm_name(r.get(item_col)))
-                       or by_code.get(norm_code(r.get(item_col))))
+            coded = by_code.get(norm_code(r.get(item_col)), [])
+            named = by_name.get(norm_name(r.get(item_col)), [])
+            # Only a free-form item column leaves code vs name open.
+            matches = coded + named if item_col == "item" else coded or named
             _, ordered = parse_date((r.get(date_col) or "").strip())
-            if not product or not ordered:
+            if not matches or not ordered:
                 continue
-            sku, off = product
-            if ordered[0] > off[-1]:  # after under every reading
+            sku = "/".join(dict.fromkeys(m[0] for m in matches))
+            if ordered[0] > max(off[-1] for _, off in matches):  # every reading
                 violations.append((r[id_col], sku, r[date_col]))
-            elif ordered[-1] > off[0]:
+            elif ordered[-1] > min(off[0] for _, off in matches):
                 unverified.append((r[id_col], sku, r[date_col]))
     if violations:
         out.append(finding(
@@ -428,7 +432,7 @@ def check_discontinued(tables, out):
         out.append(finding(
             "discontinued_unverified", "warn",
             f"{len(unverified)} order(s) may be after product discontinuation, "
-            f"depending on d/m/Y vs m/d/Y: {unverified[:5]}",
+            f"depending on the date format or product meant: {unverified[:5]}",
             count=len(unverified)))
 
 
