@@ -65,7 +65,8 @@ def type_known(ref, core_entities, domain_entities):
     if ref == "*":
         return True
     if isinstance(ref, list):
-        return bool(ref) and all(type_known(r, core_entities, domain_entities) for r in ref)
+        return bool(ref) and all(isinstance(r, str) and type_known(r, core_entities, domain_entities)
+                                 for r in ref)
     if not isinstance(ref, str):
         return False
     if ref.startswith("core:"):

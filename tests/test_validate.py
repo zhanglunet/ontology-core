@@ -48,6 +48,10 @@ class ValidateTest(unittest.TestCase):
             errors = v.validate(tmp, CORE)
             self.assertTrue(any("unknown type" in e for e in errors), errors)
 
+    def test_nested_relation_target_blocks(self):
+        self.assert_blocked("unknown type", model={"entities": {
+            "Widget": {"relations": {"x": [["core:Person"]]}}}})
+
     def test_write_without_review_gate_blocks(self):
         with tempfile.TemporaryDirectory() as tmp:
             caps = {"capabilities": {"do_it": {"input": {}, "output": "core:Task", "write": True}}}
