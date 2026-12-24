@@ -302,7 +302,7 @@ class ReadingTest(unittest.TestCase):
         self.assertEqual(self.checks(good), {})
         for name, text in (("a.xlsx", "x"), ("a.json", "{bad"), ("a.json", '{"a": 1}')):
             self.assertEqual(self.checks({**good, name: text}), {"unread_file": "block"})
-        self.assertEqual(self.checks({**good, "a.csv": "contract_id,signed\nK1\n"}),
+        self.assertEqual(self.checks({**good, "a.csv": "contract_id,signed\nK0,2026-01-01\nK1\n"}),
                          {"malformed_row": "block"})
         self.assertEqual(self.checks({**good, "a.csv": "contract_id,signed\n"}),
                          {"empty_table": "warn"})
@@ -330,6 +330,12 @@ class ReadingTest(unittest.TestCase):
                          {"future_date": "block"})
         self.assertEqual(self.checks({"m.csv": "created_at\n2026-01-01T25:00:00Z\n"}),
                          {"unparseable_date": "warn"})
+
+    def test_known_column_name_is_not_coverage(self):
+        self.assertEqual(self.checks({"orders.csv": "order_id\nO1\nO1\n"}),
+                         {"table_unchecked": "warn", "nothing_examined": "block"})
+        self.assertEqual(self.checks({"p.csv": "price\n1\n"}),
+                         {"table_unchecked": "warn", "nothing_examined": "block"})
 
     def test_coverage_lists_unchecked_columns(self):
         _, coverage = self.examine({"c.csv": "signed,colour\n2026-01-01,red\n"})
@@ -386,6 +392,9 @@ class DeclaredChecksTest(unittest.TestCase):
         for changes, check in (
                 ({"made": "2099-01-01T00:00:00Z"}, "future_date"),
                 ({"id": "n1"}, "duplicate_id"), ({"id": ""}, "missing_id"),
+                ({"id": "not valid!"}, "invalid_id"),
+                ({"id": "urn:onto:core:Person:123"}, "invalid_id"),
+                ({"supersedes": "urn:onto:other:Note:n1"}, "invalid_reference"),
                 ({"supersedes": "gone"}, "orphan_reference"),
                 ({"source": ""}, "missing_envelope"),
                 ({"kind": "banana"}, "undeclared_value"),
@@ -404,6 +413,12 @@ class DeclaredChecksTest(unittest.TestCase):
         rows = [self.row(1), self.row(2, about="", about_text="A"),
                 self.row(3, about="", about_text="B")]
         self.assertEqual(self.link(self.examine(rows, people=None))["severity"], "block")
+
+    def test_core_type_in_another_namespace(self):
+        other = "urn:onto:hr:Person:p-9"
+        rows = [self.row(1, about=other)]
+        self.assertEqual(self.problems(rows), {"unverified_reference": "warn"})
+        self.assertEqual(self.problems(rows, people=("p-1", other)), {})
 
     def test_link_rate_shows_what_the_denominator_leaves_out(self):
         link = self.link(self.examine([

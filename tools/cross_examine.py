@@ -167,7 +167,7 @@ def own_code_col(tname, cols):
     return own[0] if len(refs) == 1 and ids[0] == own[0] else None
 
 
-def check_duplicates(tables, out):
+def check_duplicates(tables, out, covered):
     for tname, rows in tables.items():
         if not rows:
             continue
@@ -181,6 +181,7 @@ def check_duplicates(tables, out):
         for col in NAME_COLS + CODE_COLS:
             if col not in rows[0]:
                 continue
+            covered[tname].add(col)
             norm = norm_name if col in NAME_COLS else norm_code
             groups = defaultdict(list)
             for i, r in enumerate(rows):
@@ -220,7 +221,7 @@ def find_cycle(edges):
     return None
 
 
-def check_reporting_cycle(tables, out):
+def check_reporting_cycle(tables, out, covered):
     for tname, rows in tables.items():
         if not rows:
             continue
@@ -239,6 +240,7 @@ def check_reporting_cycle(tables, out):
             continue
         # Managers may be given by code or by name; one value can match
         # several rows when the staff table itself has duplicates.
+        covered[tname].update(c for c in (mgr_col, code_col, name_col) if c)
         by_code, by_name = defaultdict(list), defaultdict(list)
         for i, r in enumerate(rows):
             if code_col and (r.get(code_col) or "").strip():
@@ -261,7 +263,7 @@ def check_reporting_cycle(tables, out):
                                table=tname, cycle=labels))
 
 
-def check_unit_anomaly(tables, out):
+def check_unit_anomaly(tables, out, covered):
     for tname, rows in tables.items():
         for col in UNIT_COLS:
             if not rows or col not in rows[0]:
@@ -274,6 +276,7 @@ def check_unit_anomaly(tables, out):
                     pass
             if len(vals) < 10:
                 continue
+            covered[tname].add(col)
             med = statistics.median(vals)
             small = [v for v in vals if v < med / 100]
             if small:
@@ -293,7 +296,7 @@ def classify_enum(v):
     return "text"
 
 
-def check_enum_drift(tables, out):
+def check_enum_drift(tables, out, covered):
     for tname, rows in tables.items():
         for col in ENUM_COLS:
             if not rows or col not in rows[0]:
@@ -303,6 +306,8 @@ def check_enum_drift(tables, out):
                 v = (r.get(col) or "").strip()
                 if v:
                     kinds[classify_enum(v)].add(v)
+            if kinds:
+                covered[tname].add(col)
             if len(kinds) > 1:
                 out.append(finding(
                     "enum_drift", "warn",
@@ -357,7 +362,7 @@ def parse_moment(v):
         return None
 
 
-def check_dates(tables, out, today=None, extra_cols=None):
+def check_dates(tables, out, covered, today=None, extra_cols=None):
     today = today or date.today()
     for tname, rows in tables.items():
         for col in DATE_COLS + tuple((extra_cols or {}).get(tname, ())):
@@ -369,6 +374,7 @@ def check_dates(tables, out, today=None, extra_cols=None):
                 v = (r.get(col) or "").strip()
                 if not v:
                     continue
+                covered[tname].add(col)
                 fmt, parsed = parse_date(v)
                 if fmt == "iso_datetime":
                     fmt = "iso"  # a time of day does not make the date ambiguous
@@ -446,13 +452,19 @@ def ref_matches(value, kind, keys):
     return norm_name(value) in keys[kind] or norm_code(value) in keys[kind]
 
 
-def check_refs(tables, out):
+def check_refs(tables, out, covered):
     keys = entity_keys(tables)
     for hint, col, kind in REF_SPECS:
         for tname, rows in tables.items():
             if hint not in tname or not rows or col not in rows[0]:
                 continue
             should = [r for r in rows if (r.get(col) or "").strip()]
+            if should:
+                covered[tname].add(col)
+                if kind == "order":
+                    for target, target_rows in tables.items():
+                        covered[target].update(
+                            c for c in ORDER_ID_COLS if target_rows and c in target_rows[0])
             orphans = [r[col] for r in should if not ref_matches(r[col], kind, keys)]
             linked = len(should) - len(orphans)
             rate = linked / len(should) if should else 1.0
@@ -471,7 +483,7 @@ def check_refs(tables, out):
                     table=tname, column=col, count=len(orphans)))
 
 
-def check_discontinued(tables, out):
+def check_discontinued(tables, out, covered):
     skus, off_dates, names = {}, defaultdict(list), defaultdict(list)
     for rows in tables.values():
         code_col = first_col(rows[0], ("sku", "product_id")) if rows else None
@@ -490,7 +502,7 @@ def check_discontinued(tables, out):
                 if norm_name(r.get(c)):
                     names[norm_name(r[c])].append(code)
     violations, unverified = [], []
-    for rows in tables.values():
+    for tname, rows in tables.items():
         if not rows:
             continue
         id_col = first_col(rows[0], ORDER_ID_COLS)
@@ -507,6 +519,7 @@ def check_discontinued(tables, out):
             _, ordered = parse_date((r.get(date_col) or "").strip())
             if not matches or not ordered:
                 continue
+            covered[tname].update((item_col, date_col))
             matches = list(dict.fromkeys(matches))
             sku = "/".join(skus[c] for c in matches)
             # A product without an off date is still on sale.
@@ -602,12 +615,6 @@ def check_load(load_path, out):
                 error=err))
 
 
-# Columns the checks above know by name. Codes that point at another table
-# count only where REF_SPECS or an entity table makes a check use them.
-KNOWN_COLS = set(NAME_COLS + FACT_ID_COLS + UNIT_COLS + ENUM_COLS + DATE_COLS
-                 + ("reports_to", "manager_id"))
-
-
 def field_column(mapping, field):
     """(source column, declared meaning of a blank) for an ontology field."""
     column = mapping.get("fields", {}).get(field, field)
@@ -623,14 +630,14 @@ def samples(values):
 class DeclaredChecks:
     """Checks tables against the ontology/ directory that describes them."""
 
-    def __init__(self, ontology_dir, core, tables, out):
+    def __init__(self, ontology_dir, core, tables, out, covered):
         def read(name):
             return validate.load_json(os.path.join(ontology_dir, name), [])
         self.core, self.tables, self.out = core, tables, out
         self.namespace = read("manifest.json")["namespace"]
         self.model = read("model.json").get("entities", {})
         self.mappings = read("mappings.json").get("mappings", {})
-        self.covered = defaultdict(set)
+        self.covered = covered
         self.date_cols = defaultdict(list)
         self.ids = {}
 
@@ -644,6 +651,14 @@ class DeclaredChecks:
     def full_id(self, value, ns, etype):
         value = value.strip()
         return value if value.startswith("urn:") else f"urn:onto:{ns}:{etype}:{value}"
+
+    @staticmethod
+    def is_a(urn, targets):
+        """Whether urn is a stable ID of one of the (namespace, type) targets;
+        no targets means any type."""
+        m = validate.URN_RE.fullmatch(urn)
+        return bool(m) and (not targets or any(
+            m.group(2) == etype and ns in ("core", m.group(1)) for ns, etype in targets))
 
     def run(self):
         present = []
@@ -686,12 +701,20 @@ class DeclaredChecks:
             self.add("missing_id", "block",
                      f"{table}.{col}: {len(rows) - len(values)} row(s) without an ID",
                      table=table, column=col, count=len(rows) - len(values))
+        # Core types may carry the namespace of the repository that owns the fact.
+        invalid = [v for v in values if not self.is_a(v, [(ns, etype)])]
+        if invalid:
+            self.add("invalid_id", "block",
+                     f"{table}.{col}: {len(invalid)} value(s) are not a stable ID of {name} "
+                     f"{samples(invalid)}", table=table, column=col, count=len(invalid))
         repeated = [v for v, n in Counter(values).items() if n > 1]
         if repeated:
             self.add("duplicate_id", "block",
                      f"{table}.{col}: {len(repeated)} ID(s) used more than once "
                      f"{samples(repeated)}", table=table, column=col, count=len(repeated))
-        self.ids.setdefault((ns, etype), set()).update(values)
+        self.ids.setdefault((ns, etype), set())
+        for v in set(values) - set(invalid):
+            self.ids.setdefault(validate.URN_RE.fullmatch(v).groups()[:2], set()).add(v)
 
     def check_entity(self, name, mapping, table):
         attributes, relations = validate.full_model(name, self.model, self.core["entities"])
@@ -753,13 +776,13 @@ class DeclaredChecks:
             # A bare local ID is only clear within this repository's own types.
             if len(targets) == 1 and targets[0][0] != "core":
                 value = self.full_id(value, *targets[0])
-            m = validate.URN_RE.fullmatch(value)
-            etypes = {t for _, t in targets}
-            if not m or (etypes and m.group(2) not in etypes):
+            if not self.is_a(value, targets):
                 invalid.append(value)
-            elif (m.group(1), m.group(2)) not in self.ids:
+                continue
+            known = self.ids.get(validate.URN_RE.fullmatch(value).groups()[:2])
+            if known is None:
                 unverified += 1
-            elif value in self.ids[m.group(1), m.group(2)]:
+            elif value in known:
                 linked += 1
             else:
                 orphans.append(value)
@@ -801,7 +824,7 @@ def examine(data_dir, load_path=None, today=None, ontology_dir=None, core=None):
     """(findings, coverage): coverage lists the columns no check looked at."""
     out = []
     tables, docs = load_tables(data_dir, out)
-    declared = None
+    declared, covered = None, defaultdict(set)
     if ontology_dir:
         if core is None:
             with open(CORE_PATH, encoding="utf-8") as f:
@@ -812,34 +835,30 @@ def examine(data_dir, load_path=None, today=None, ontology_dir=None, core=None):
                                f"{ontology_dir} fails validate.py, so the data was not "
                                f"checked against it: {errors[:5]}", errors=errors))
         else:
-            declared = DeclaredChecks(ontology_dir, core, tables, out)
+            declared = DeclaredChecks(ontology_dir, core, tables, out, covered)
             declared.run()
-    check_duplicates(tables, out)
-    check_reporting_cycle(tables, out)
-    check_unit_anomaly(tables, out)
-    check_enum_drift(tables, out)
-    check_dates(tables, out, today=today,
+    check_duplicates(tables, out, covered)
+    check_reporting_cycle(tables, out, covered)
+    check_unit_anomaly(tables, out, covered)
+    check_enum_drift(tables, out, covered)
+    check_dates(tables, out, covered, today=today,
                 extra_cols=declared.date_cols if declared else None)
-    check_refs(tables, out)
-    check_discontinued(tables, out)
+    check_refs(tables, out, covered)
+    check_discontinued(tables, out, covered)
     check_policy_conflicts(docs, out)
     check_synonyms(tables, docs, out)
     check_load(load_path, out)
 
     coverage = {"tables": {}, "documents": len(docs)}
-    ref_cols = {(hint, col) for hint, col, _ in REF_SPECS}
     for tname, rows in tables.items():
         cols = list(rows[0]) if rows else []
-        checked = [c for c in cols if c in KNOWN_COLS
-                   or (c in CODE_COLS and not is_fact_table(tname, cols))
-                   or (declared and c in declared.covered[tname])
-                   or any(hint in tname and c == col for hint, col in ref_cols)]
+        checked = [c for c in cols if c in covered[tname]]
         coverage["tables"][tname] = {
             "rows": len(rows), "checked_columns": checked,
             "unchecked_columns": [c for c in cols if c not in checked]}
         if rows and not checked:
             out.append(finding("table_unchecked", "warn",
-                               f"{tname}: no column is known to any check; describe the "
+                               f"{tname}: no check applied to any column; describe the "
                                "table in an ontology/ directory and pass --ontology",
                                table=tname))
     has_policy = any(pat.search(text) for _, pat in POLICY_PATTERNS for text in docs.values())
