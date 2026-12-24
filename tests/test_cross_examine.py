@@ -102,6 +102,12 @@ class CrossExamineTest(unittest.TestCase):
             "sales.csv": "order_no,item,dt\nSO1,Widget,2026-06-01\nSO2,P01,2026-06-01\n"})
         self.assertEqual(self.by_check(findings, "discontinued_violation")[0]["count"], 2)
 
+    def test_product_name_does_not_shadow_another_code(self):
+        findings = self.run_exam({
+            "products.csv": "sku,prod_nm,off_date\nP365,Widget,2026-03-15\nP02,365,2026-12-01\n",
+            "sales.csv": "order_no,item,dt\nSO1,P365,2026-06-01\nSO2,365,2026-06-01\n"})
+        self.assertEqual(self.by_check(findings, "discontinued_violation")[0]["count"], 1)
+
     def test_code_variant_with_space_is_a_duplicate(self):
         findings = self.run_exam({
             "customers.csv": "cust_code,cust_nm\nC012,Acme\nC 012,Acme Group\n"})

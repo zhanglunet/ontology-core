@@ -386,7 +386,7 @@ def check_refs(tables, out):
 
 
 def check_discontinued(tables, out):
-    products = {}
+    by_code, by_name = {}, {}  # separate: a name may look like another's code
     for rows in tables.values():
         code_col = first_col(rows[0], ("sku", "product_id")) if rows else None
         if not code_col or "off_date" not in rows[0]:
@@ -394,11 +394,11 @@ def check_discontinued(tables, out):
         for r in rows:
             _, off = parse_date((r.get("off_date") or "").strip())
             if off and r.get(code_col):
-                products[norm_code(r[code_col])] = (r[code_col], off)
+                by_code[norm_code(r[code_col])] = (r[code_col], off)
                 # Orders may name the product instead of giving its code.
                 for c in ("prod_nm", "product_name"):
                     if norm_name(r.get(c)):
-                        products[norm_name(r[c])] = (r[code_col], off)
+                        by_name[norm_name(r[c])] = (r[code_col], off)
     violations, unverified = [], []
     for rows in tables.values():
         if not rows:
@@ -409,8 +409,8 @@ def check_discontinued(tables, out):
         if not (id_col and item_col and date_col):
             continue
         for r in rows:
-            product = (products.get(norm_code(r.get(item_col)))
-                       or products.get(norm_name(r.get(item_col))))
+            product = (by_name.get(norm_name(r.get(item_col)))
+                       or by_code.get(norm_code(r.get(item_col))))
             _, ordered = parse_date((r.get(date_col) or "").strip())
             if not product or not ordered:
                 continue
