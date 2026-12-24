@@ -76,6 +76,12 @@ class Runner:
             if name != entity and self.extends(name, entity):
                 notes.append(f"{name} extends {entity} but has its own table; not searched")
 
+        # Before any filter: with no rows left, a missing column would go unnoticed.
+        returned = query.get("return", "id")
+        for field in ["id", *query.get("where", {}), returned,
+                      *([query["follow"]] if "follow" in query else [])]:
+            self.column(field)
+
         rows = self.checks.tables[self.table]
         for field, wanted in query.get("where", {}).items():
             rows = self.filter(rows, field, wanted, problems, notes)
@@ -88,7 +94,7 @@ class Runner:
             if blank and not blank_means:
                 problems.append(f"{blank} fact(s) in the result have no {field}")
 
-        field = query.get("return", "id")
+        field = returned
         values = [self.value(r, field) for r in rows]
         unusable = [v for v in values if not v or not self.readable(field, v)]
         if unusable:

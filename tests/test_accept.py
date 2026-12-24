@@ -96,6 +96,12 @@ class AcceptTest(unittest.TestCase):
         self.assertEqual(results[0]["status"], "not_run")
         self.assert_problem("not_run", "no column for topic", {"where": {"topic": "t"}}, 0,
                             notes=[{k: v for k, v in note(1).items() if k != "topic"}])
+        # An earlier filter that leaves no row must not hide the missing column.
+        bare = [{k: v for k, v in note(1).items() if k not in ("topic", "replaces")}]
+        old = {"status": "old"}
+        for query in ({"where": {**old, "topic": "t"}}, {"where": old, "return": "topic"},
+                      {"where": old, "follow": "replaces"}):
+            self.assert_problem("not_run", "no column for", query, 0, notes=bare)
         results, _ = self.run_gate([{"query": {"entity": "core:Person"}, "answer": 0}],
                                    people=None)
         self.assertEqual(results[0]["status"], "not_run")
