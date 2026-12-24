@@ -1,0 +1,3 @@
+id,evidence,recorded_at,version,data_scope
+urn:onto:core:Person:p-001,registry/p-001,2026-11-02,1,company
+urn:onto:core:Person:p-002,registry/p-002,2026-11-02,1,company

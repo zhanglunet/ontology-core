@@ -1,0 +1,5 @@
+id,status,decided_in,spawns,evidence,recorded_at,version,data_scope
+urn:onto:meeting:Decision:demo-001-1,decided,urn:onto:meeting:Meeting:demo-001,urn:onto:meeting:Task:demo-001-a,minutes/demo-001#item-1,2026-12-01,1,participants
+urn:onto:meeting:Decision:demo-001-2,pending,urn:onto:meeting:Meeting:demo-001,,minutes/demo-001#item-2,2026-12-01,1,participants
+urn:onto:meeting:Decision:demo-001-3,pending,urn:onto:meeting:Meeting:demo-001,,minutes/demo-001#item-3,2026-12-01,1,participants
+urn:onto:meeting:Decision:demo-002-1,pending,urn:onto:meeting:Meeting:demo-002,,minutes/demo-002#item-1,2026-12-08,1,participants

@@ -16,6 +16,7 @@ REQUIRED_FILES = ["manifest.json", "model.json", "mappings.json",
 MANIFEST_REQUIRED = ["namespace", "core_version", "owner", "data_scope"]
 SCALAR_TYPES = {"string", "integer", "number", "boolean", "date", "datetime"}
 TYPE_SPEC_KEYS = {"type", "list", "optional"}
+PROBE_QUERY_KEYS = {"entity", "where", "follow", "return"}
 URN_RE = re.compile(r"urn:onto:([a-z0-9-]+):([A-Za-z][A-Za-z0-9]*):([A-Za-z0-9][A-Za-z0-9._-]*)")
 URN_IN_TEXT_RE = re.compile(r"urn:onto:[A-Za-z0-9._:-]*", re.IGNORECASE)
 
@@ -195,6 +196,93 @@ def check_aliases(aliases, namespace, core_entities, domain_entities, errors):
         errors.append(f"aliases.json mixes stable IDs with plain names; not an ID: {names[:5]}")
 
 
+def probe_field(field, attributes, relations, envelope):
+    """What a probe may ask about: "reference" (a stable ID), "value" or None."""
+    if field == "id" or field in relations:
+        return "reference"
+    if field in attributes or field in envelope or (
+            field.endswith("_ref") and field[:-4] in relations):
+        return "value"
+    return None
+
+
+def check_probe_query(probe, where, namespace, model_entities, core, errors):
+    """The executable half of a probe, run by tools/accept.py."""
+    query, answer = probe.get("query"), probe.get("answer")
+    if not isinstance(query, dict) or "answer" not in probe:
+        errors.append(f"{where} needs both query (an object) and answer")
+        return
+    unknown = sorted(set(query) - PROBE_QUERY_KEYS)
+    if unknown:
+        errors.append(f"{where}: query has unknown keys {unknown}")
+    core_entities, domain_entities = set(core["entities"]), set(model_entities)
+    entity = query.get("entity")
+    if not isinstance(entity, str) or entity == "*" or not type_known(
+            entity, core_entities, domain_entities):
+        errors.append(f"{where}: query has unknown entity {entity!r}")
+        return
+    attributes, relations = full_model(entity, model_entities, core["entities"])
+
+    def check_values(field, values, part):
+        kind = (probe_field(field, attributes, relations, core["fact_envelope"]["required"])
+                if isinstance(field, str) else None)
+        if kind is None:
+            errors.append(f"{where}: {part} names unknown field {field!r} of {entity}")
+            return
+        spec = attributes.get(field)
+        enum = spec.get("enum") if isinstance(spec, dict) else None
+        for value in values:
+            if isinstance(value, (dict, list)) or value is None or (
+                    isinstance(value, str) and (not value or value != value.strip())):
+                errors.append(f"{where}: {part} {field} has unusable value {value!r}")
+            elif kind == "reference":
+                problem = urn_error(str(value), namespace, core_entities, domain_entities)
+                if problem:
+                    errors.append(f"{where}: {part} {field} {value!r} {problem}")
+            elif isinstance(enum, list) and value not in enum:
+                errors.append(f"{where}: {part} {field} {value!r} is not in the declared enum")
+
+    filters = query.get("where", {})
+    if not isinstance(filters, dict):
+        errors.append(f"{where}: where must be an object")
+        filters = {}
+    for field, wanted in filters.items():
+        if wanted == []:
+            errors.append(f"{where}: where {field} lists no value")
+        check_values(field, wanted if isinstance(wanted, list) else [wanted], "where")
+    follow = query.get("follow")
+    if follow is not None and (not isinstance(follow, str) or relations.get(follow) != entity):
+        errors.append(f"{where}: follow needs a relation from {entity} to itself, "
+                      f"not {follow!r}")
+    if isinstance(answer, list):
+        check_values(query.get("return", "id"), answer, "answer")
+    else:
+        check_values(query.get("return", "id"), [], "return")
+        if isinstance(answer, bool) or not isinstance(answer, int) or answer < 0:
+            errors.append(f"{where}: answer must be a list of values or a count")
+
+
+def check_probes(doc, namespace, model_entities, core, errors):
+    core_entities, domain_entities = set(core["entities"]), set(model_entities)
+    probes = doc.get("probes", [])
+    if not isinstance(probes, list) or not probes:
+        errors.append("probes.json must contain at least one acceptance probe")
+        probes = []
+    for i, probe in enumerate(probes):
+        texts = [probe.get(k) for k in ("question", "expect")] if isinstance(probe, dict) else [None]
+        if not all(isinstance(t, str) and t.strip() for t in texts):
+            errors.append(f"probe #{i} needs question and expect")
+            continue
+        for text in texts:
+            for urn in URN_IN_TEXT_RE.findall(text):
+                urn = urn.rstrip(".:-_")  # sentence punctuation
+                problem = urn_error(urn, namespace, core_entities, domain_entities)
+                if problem:
+                    errors.append(f"probe #{i}: {urn!r} {problem}")
+        if "query" in probe or "answer" in probe:
+            check_probe_query(probe, f"probe #{i}", namespace, model_entities, core, errors)
+
+
 def validate(ontology_dir, core):
     errors = []
     core_entities = set(core["entities"].keys())
@@ -268,22 +356,7 @@ def validate(ontology_dir, core):
         if spec.get("write") and spec.get("gate") != "review":
             errors.append(f"capability {name} is a write without gate=review")
 
-    probes = docs["probes.json"].get("probes", [])
-    if not isinstance(probes, list) or not probes:
-        errors.append("probes.json must contain at least one acceptance probe")
-        probes = []
-    for i, probe in enumerate(probes):
-        texts = [probe.get(k) for k in ("question", "expect")] if isinstance(probe, dict) else [None]
-        if not all(isinstance(t, str) and t.strip() for t in texts):
-            errors.append(f"probe #{i} needs question and expect")
-            continue
-        for text in texts:
-            for urn in URN_IN_TEXT_RE.findall(text):
-                urn = urn.rstrip(".:-_")  # sentence punctuation
-                problem = urn_error(urn, ns, core_entities, domain_entities)
-                if problem:
-                    errors.append(f"probe #{i}: {urn!r} {problem}")
-
+    check_probes(docs["probes.json"], ns, entities, core, errors)
     return errors
 
 
@@ -308,6 +381,11 @@ def main(argv):
         print(f"{len(errors)} violation(s) in {ontology_dir}")
         return 1
     print(f"OK {ontology_dir} (core {core['version']})")
+    probes = load_json(os.path.join(ontology_dir, "probes.json"), [])["probes"]
+    text_only = sum("query" not in p for p in probes)
+    if text_only:
+        print(f"NOTE {text_only} of {len(probes)} probe(s) have no query, so "
+              "tools/accept.py cannot run them and will block")
     return 0
 
 

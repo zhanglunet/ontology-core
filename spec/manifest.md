@@ -52,6 +52,32 @@ Rules: no entity may reuse a core name; relation targets must resolve to a core 
 
 All six files are required. Use an empty `aliases` object if there is nothing to rename.
 
+### Making probes executable
+
+`tools/accept.py <data-dir> --ontology <ontology-dir>` runs the probes. A probe needs a `query` and an `answer` for that; `question` and `expect` say the same in words and are not executed.
+
+```json
+{
+  "question": "Which decisions from meeting urn:onto:meeting:Meeting:demo-001 are still pending?",
+  "expect": "Only pending decisions, each with evidence.",
+  "query": {
+    "entity": "core:Decision",
+    "where": {"decided_in": "urn:onto:meeting:Meeting:demo-001", "status": "pending"}
+  },
+  "answer": ["urn:onto:meeting:Decision:demo-001-2", "urn:onto:meeting:Decision:demo-001-3"]
+}
+```
+
+- `entity`: a type that `mappings.json` maps to a table. Only that table is searched.
+- `where` (optional): field to wanted value, or to a list of accepted values. All fields must match. IDs and relations are written as full stable IDs.
+- `return` (optional): the field to answer with; `id` if left out. Repeated values count once.
+- `follow` (optional): a relation from the entity to itself, such as `supersedes`. The result is the one matching fact and every fact the relation leads to, in that order.
+- `answer`: the exact list of values, or their number. Order matters only with `follow`. Use a number when the values must not be written down.
+
+The data is read as in gate 2: one value per cell, columns named by `mappings.json`. Every fact in a result must carry the fact envelope. Rows left out because a field is blank or unresolved are listed under `notes`.
+
+The validator accepts a probe without a `query`, and says so; the acceptance gate blocks on it. Answers about real data belong in a private overlay: pass that file with `--probes`.
+
 ### Telling gate 2 how to read the data
 
 `tools/cross_examine.py --ontology` checks source data against the model. For that, a mapping names the exported table and the columns that differ from the ontology's own names:

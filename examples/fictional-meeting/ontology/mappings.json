@@ -1,1 +1,23 @@
-{"mappings":{"Agenda":{"source":"example_db.agendas"},"Topic":{"source":"example_db.topics"}},"notes":"Fictional table names. Real production mappings belong in a private overlay."}
+{
+  "mappings": {
+    "Agenda": {
+      "source": "example_db.agendas"
+    },
+    "Topic": {
+      "source": "example_db.topics"
+    },
+    "core:Decision": {
+      "table": "decisions"
+    },
+    "core:Meeting": {
+      "table": "meetings"
+    },
+    "core:Person": {
+      "table": "people"
+    },
+    "core:Task": {
+      "table": "tasks"
+    }
+  },
+  "notes": "Fictional table names. Real production mappings belong in a private overlay."
+}

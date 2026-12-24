@@ -1,0 +1,2 @@
+id,assigned_to,assigned_to_ref,evidence,recorded_at,version,data_scope
+urn:onto:meeting:Task:demo-001-a,urn:onto:core:Person:p-002,Example Person B,minutes/demo-001#item-1,2026-12-01,1,participants
