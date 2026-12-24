@@ -90,6 +90,8 @@ class AcceptTest(unittest.TestCase):
         self.assert_problem("fail", "loops", start, 2,
                             notes=[note(1, replaces="n2"), note(2, replaces="n1")])
         self.assert_problem("fail", "does not exist", start, 1, notes=[note(2, replaces="n9")])
+        self.assert_problem("fail", "unresolved text", start, [NOTE + "n2"],
+                            notes=[note(2, replaces_ref="the old note")])
 
     def test_probe_that_cannot_run_blocks(self):
         results, _ = self.run_gate([{}])

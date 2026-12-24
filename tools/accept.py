@@ -174,6 +174,7 @@ class Runner:
         """The one matching row, then each row the relation leads to."""
         if len(rows) != 1:
             raise NotRun(f"follow {relation} starts from exactly one fact, not {len(rows)}")
+        raw, _ = self.checks.column(self.mapping, self.table, f"{relation}_ref")
         by_id = {self.value(r, "id"): r for r in self.checks.tables[self.table]}
         chain, seen = [], set()
         urn = self.value(rows[0], "id")
@@ -186,7 +187,10 @@ class Runner:
                 break
             seen.add(urn)
             chain.append(by_id[urn])
-            urn = self.value(by_id[urn], relation)
+            row, urn = by_id[urn], self.value(by_id[urn], relation)
+            if not urn and raw and row[raw].strip():  # unknown, not the end
+                problems.append(f"follow {relation}: the last fact found carries only "
+                                f"unresolved text {row[raw]!r}, so the chain is incomplete")
         return chain
 
 
