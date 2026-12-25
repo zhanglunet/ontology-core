@@ -23,7 +23,8 @@ repository and contains:
 - **Enterprise extensions**: company-specific entities/relations, extending
   the core under the same rules as any domain ontology.
 - **Identity registry**: chat ID / employee number / work email -> `Person`
-  ID. The most sensitive and most valuable table in the system.
+  ID, in the format of `identity.md`. The most sensitive and most valuable
+  table in the system.
 - **Alias and code tables**: rename history, legacy status spellings,
   same-name disambiguation.
 - **data_scope details**: who may see what; sensitive-group lists.

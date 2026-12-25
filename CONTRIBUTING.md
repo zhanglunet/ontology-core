@@ -8,5 +8,6 @@
 ```bash
 python3 tools/validate.py examples/fictional-meeting/ontology
 python3 tools/accept.py examples/fictional-meeting/data --ontology examples/fictional-meeting/ontology
+python3 tools/identity.py check examples/fictional-identity/identity.json
 python3 -m unittest discover -s tests
 ```
