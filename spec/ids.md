@@ -13,7 +13,7 @@ urn:onto:core:Person:p-000123
 
 ## Identity resolution
 
-The same real-world entity often has several identifiers (e.g. a person: chat ID, employee number, work email). An identity registry maps all of them to one `Person` ID. The same applies to customers and projects.
+The same real-world entity often has several identifiers (e.g. a person: chat ID, employee number, work email). An identity registry maps all of them to one `Person` ID. The same applies to customers and projects. Its format and tool are described in `identity.md`.
 
 - Resolution is deterministic and rule-based; conflicts go to a human adjudication list.
 - This is deliberately **not** left to an agent's judgment: field tests with dirty data show normalization and adjudication are exactly where drafting agents fail silently.

@@ -24,14 +24,16 @@ Every fact carries four things: **evidence, time, version, permission (data_scop
 core/core.json          # core entities, relations, fact envelope
 spec/manifest.md        # per-repo ontology/ directory format
 spec/ids.md             # stable IDs and identity resolution
+spec/identity.md        # identity registry format and rules
 spec/capabilities.md    # capability contracts (typed inputs/outputs)
 spec/governance.md      # three gates: entry, cross-examination, acceptance
 spec/adapter.md         # platform publish adapter interface
 spec/enterprise-deployment.md  # intranet overlay: the company dictionary
 tools/validate.py       # stdlib-only validator (no dependencies)
 tools/cross_examine.py  # gate-2 cross-examination over source data
+tools/identity.py       # identity registry: check, resolve, export
 tools/accept.py         # gate-3 acceptance: runs the probe questions
-examples/               # fictional worked example
+examples/               # fictional worked examples
 tests/                  # validator tests
 ```
 
@@ -41,6 +43,7 @@ tests/                  # validator tests
 python3 tools/validate.py examples/fictional-meeting/ontology
 python3 tools/cross_examine.py <data-dir> --ontology <ontology-dir>
 python3 tools/accept.py <data-dir> --ontology <ontology-dir>
+python3 tools/identity.py check examples/fictional-identity/identity.json
 python3 -m unittest discover -s tests
 ```
 

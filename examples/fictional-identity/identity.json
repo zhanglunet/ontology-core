@@ -1,0 +1,102 @@
+{
+  "core_version": "0.1.0",
+  "notes": "Fictional example. A real registry lives in the private overlay, never in a public repository.",
+  "entities": {
+    "urn:onto:core:Person:example-001": {
+      "names": [
+        "Example Person",
+        "E. Person"
+      ],
+      "accounts": {
+        "employee_no": [
+          "0001"
+        ],
+        "email": [
+          "example.person@example.com"
+        ],
+        "chat": [
+          "chat-aaa",
+          "chat-bbb"
+        ]
+      },
+      "evidence": "hr/example-001",
+      "recorded_at": "2026-12-01",
+      "version": 2,
+      "data_scope": "governance_group"
+    },
+    "urn:onto:core:Person:example-002": {
+      "redirect_to": [
+        "urn:onto:core:Person:example-001"
+      ],
+      "reason": "Second chat account of the same person.",
+      "evidence": "review/2026-12-merge",
+      "recorded_at": "2026-12-01",
+      "version": 2,
+      "data_scope": "governance_group"
+    },
+    "urn:onto:core:Person:example-003": {
+      "names": [
+        "Sample Name"
+      ],
+      "accounts": {
+        "employee_no": [
+          "0003"
+        ],
+        "email": [
+          "sample.a@example.com"
+        ]
+      },
+      "evidence": "hr/example-003",
+      "recorded_at": "2026-12-01",
+      "version": 1,
+      "data_scope": "governance_group"
+    },
+    "urn:onto:core:Person:example-004": {
+      "names": [
+        "Sample Name"
+      ],
+      "accounts": {
+        "employee_no": [
+          "0004"
+        ],
+        "email": [
+          "sample.b@example.com"
+        ]
+      },
+      "evidence": "hr/example-004",
+      "recorded_at": "2026-12-01",
+      "version": 1,
+      "data_scope": "governance_group"
+    },
+    "urn:onto:core:Person:example-005": {
+      "redirect_to": [
+        "urn:onto:core:Person:example-003",
+        "urn:onto:core:Person:example-004"
+      ],
+      "reason": "Two people with one name were registered as one.",
+      "evidence": "review/2026-12-split",
+      "recorded_at": "2026-12-01",
+      "version": 2,
+      "data_scope": "governance_group"
+    },
+    "urn:onto:core:Project:example-001": {
+      "names": [
+        "Example Project",
+        "Example Project (old name)"
+      ],
+      "evidence": "projects/example-001",
+      "recorded_at": "2026-12-01",
+      "version": 1,
+      "data_scope": "governance_group"
+    }
+  },
+  "homonyms": [
+    {
+      "name": "Sample Name",
+      "ids": [
+        "urn:onto:core:Person:example-003",
+        "urn:onto:core:Person:example-004"
+      ]
+    }
+  ]
+}
