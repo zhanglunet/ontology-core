@@ -209,7 +209,11 @@ class Registry:
                 "candidates": sorted(found) if status == "ambiguous" else []}
 
     def aliases(self, types=None):
-        """(alias table, spellings left out because they are ambiguous)."""
+        """(alias table, spellings left out because they are ambiguous).
+
+        A merged ID is a spelling of the ID it redirects to, so that readers
+        of the table still find facts linked before the merge.
+        """
         table, left_out = {}, {}
         types = set(types or (t for t, _ in self.index))
         for (etype, _), found in self.index.items():
@@ -222,6 +226,13 @@ class Registry:
                     table[text] = next(iter(owners))
                 else:
                     left_out[alias_key(text)] = sorted(owners)
+        for urn, entry in self.entities.items():
+            if "redirect_to" in entry and type_of(urn) in types:
+                targets = self.final_ids(urn)
+                if len(targets) == 1:
+                    table[urn] = next(iter(targets))
+                else:
+                    left_out[urn] = sorted(targets)
         return dict(sorted(table.items())), dict(sorted(left_out.items()))
 
     def rows(self, etype):

@@ -141,8 +141,9 @@ class ResolveTest(unittest.TestCase):
 
     def test_aliases_leave_out_what_is_ambiguous(self):
         table, left_out = self.registry.aliases(["Person"])
-        self.assertEqual(table, {"Ann": P + "a", "Bob": P + "b"})
-        self.assertEqual(set(left_out), {"same", "0001"})
+        self.assertEqual(table, {"Ann": P + "a", "Bob": P + "b",
+                                 P + "old": P + "a", P + "older": P + "a"})
+        self.assertEqual(set(left_out), {"same", "0001", P + "split"})
         self.assertIn("ann", self.registry.aliases()[1])
 
 
