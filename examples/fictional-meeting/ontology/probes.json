@@ -1,1 +1,33 @@
-{"probes":[{"expect":"Lists only Decision facts with status=pending, each with evidence pointing at the minutes.","question":"Which decisions from meeting urn:onto:meeting:Meeting:demo-001 are still pending?"},{"expect":"Person IDs resolved through the identity registry, not raw names.","question":"Who attended meeting urn:onto:meeting:Meeting:demo-001?"}]}
+{
+  "probes": [
+    {
+      "question": "Which decisions from meeting urn:onto:meeting:Meeting:demo-001 are still pending?",
+      "expect": "Lists only Decision facts with status=pending, each with evidence pointing at the minutes.",
+      "query": {
+        "entity": "core:Decision",
+        "where": {
+          "decided_in": "urn:onto:meeting:Meeting:demo-001",
+          "status": "pending"
+        }
+      },
+      "answer": [
+        "urn:onto:meeting:Decision:demo-001-2",
+        "urn:onto:meeting:Decision:demo-001-3"
+      ]
+    },
+    {
+      "question": "Who is task urn:onto:meeting:Task:demo-001-a assigned to?",
+      "expect": "Person ID resolved through the identity registry, not a raw name.",
+      "query": {
+        "entity": "core:Task",
+        "where": {
+          "id": "urn:onto:meeting:Task:demo-001-a"
+        },
+        "return": "assigned_to"
+      },
+      "answer": [
+        "urn:onto:core:Person:p-002"
+      ]
+    }
+  ]
+}

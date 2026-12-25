@@ -30,6 +30,7 @@ spec/adapter.md         # platform publish adapter interface
 spec/enterprise-deployment.md  # intranet overlay: the company dictionary
 tools/validate.py       # stdlib-only validator (no dependencies)
 tools/cross_examine.py  # gate-2 cross-examination over source data
+tools/accept.py         # gate-3 acceptance: runs the probe questions
 examples/               # fictional worked example
 tests/                  # validator tests
 ```
@@ -39,6 +40,7 @@ tests/                  # validator tests
 ```bash
 python3 tools/validate.py examples/fictional-meeting/ontology
 python3 tools/cross_examine.py <data-dir> --ontology <ontology-dir>
+python3 tools/accept.py <data-dir> --ontology <ontology-dir>
 python3 -m unittest discover -s tests
 ```
 

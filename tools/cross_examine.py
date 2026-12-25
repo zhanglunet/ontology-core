@@ -666,7 +666,20 @@ class DeclaredChecks:
         return bool(m) and (not targets or any(
             m.group(2) == etype and ns in ("core", m.group(1)) for ns, etype in targets))
 
-    def run(self):
+    def targets(self, target):
+        """(namespace, type) pairs a relation may point to; empty means any."""
+        return [self.full_type(t) for t in (target if isinstance(target, list) else [target])
+                if t != "*"]
+
+    def full_reference(self, value, targets):
+        """A bare local ID is only clear within this repository's own types."""
+        if len(targets) == 1 and targets[0][0] != "core":
+            return self.full_id(value, *targets[0])
+        return value
+
+    def index_ids(self):
+        """Checks and collects the IDs of every mapped table; returns the
+        (name, mapping, table) of those that have rows."""
         present = []
         for name, mapping in self.mappings.items():
             table = mapping.get("table")
@@ -685,6 +698,10 @@ class DeclaredChecks:
                      "was checked against the ontology; this is not a pass")
         for name, mapping, table in present:
             self.check_ids(name, mapping, table)
+        return present
+
+    def run(self):
+        present = self.index_ids()
         for name, mapping, table in present:
             self.check_entity(name, mapping, table)
 
@@ -773,8 +790,7 @@ class DeclaredChecks:
     def check_relation(self, table, rel, col, raw, target):
         rows = self.tables[table]
         self.relations.update((table, c) for c in (col, raw) if c)
-        targets = [self.full_type(t) for t in (target if isinstance(target, list) else [target])
-                   if t != "*"]
+        targets = self.targets(target)
         linked, invalid, orphans, unverified, unresolved = 0, [], [], 0, []
         for r in rows:
             value = r[col].strip() if col else ""
@@ -782,9 +798,7 @@ class DeclaredChecks:
                 if raw and r[raw].strip():
                     unresolved.append(r[raw].strip())
                 continue
-            # A bare local ID is only clear within this repository's own types.
-            if len(targets) == 1 and targets[0][0] != "core":
-                value = self.full_id(value, *targets[0])
+            value = self.full_reference(value, targets)
             if not self.is_a(value, targets):
                 invalid.append(value)
                 continue
