@@ -255,8 +255,11 @@ def check(doc, core):
     if not isinstance(entities, dict) or not entities:
         return None, errors + ["entities must be a non-empty object"], warnings
 
-    core_types = set(core["entities"])
+    core_types, spelled = set(core["entities"]), {}
     for urn, entry in entities.items():
+        twin = spelled.setdefault(alias_key(urn), urn)
+        if twin != urn:  # alias tables ignore case, so one would answer for the other
+            errors.append(f"{twin!r} and {urn!r} differ only in case or spacing")
         problem = urn_error(urn, "core", core_types, set())
         if problem is None and not urn.startswith("urn:onto:core:"):
             problem = "is not a shared core entity; its own repository registers it"

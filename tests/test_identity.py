@@ -81,6 +81,7 @@ class CheckTest(unittest.TestCase):
     def test_unusable_ids_block(self):
         self.assert_blocked("is not urn:onto", {"person-a": live("A")})
         self.assert_blocked("unknown type", {"urn:onto:core:Human:a": live("A")})
+        self.assert_blocked("differ only in case", {P + "old": live("A"), P + "OLD": live("B")})
         self.assert_blocked("own repository", {"urn:onto:meeting:Person:a": live("A")})
 
     def test_bad_redirects_block(self):
