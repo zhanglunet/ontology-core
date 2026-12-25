@@ -81,6 +81,7 @@ class CheckTest(unittest.TestCase):
     def test_unusable_ids_block(self):
         self.assert_blocked("is not urn:onto", {"person-a": live("A")})
         self.assert_blocked("unknown type", {"urn:onto:core:Human:a": live("A")})
+        self.assert_blocked("differ only in case", {P + "old": live("A"), P + "OLD": live("B")})
         self.assert_blocked("own repository", {"urn:onto:meeting:Person:a": live("A")})
 
     def test_bad_redirects_block(self):
@@ -141,8 +142,9 @@ class ResolveTest(unittest.TestCase):
 
     def test_aliases_leave_out_what_is_ambiguous(self):
         table, left_out = self.registry.aliases(["Person"])
-        self.assertEqual(table, {"Ann": P + "a", "Bob": P + "b"})
-        self.assertEqual(set(left_out), {"same", "0001"})
+        self.assertEqual(table, {"Ann": P + "a", "Bob": P + "b",
+                                 P + "old": P + "a", P + "older": P + "a"})
+        self.assertEqual(set(left_out), {"same", "0001", P + "split"})
         self.assertIn("ann", self.registry.aliases()[1])
 
 

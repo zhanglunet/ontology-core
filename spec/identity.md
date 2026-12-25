@@ -30,7 +30,7 @@ One JSON file that maps every name and account of a person, organization or proj
 }
 ```
 
-- **IDs** are in the `core` namespace. An entity that only one repository knows is registered there, not here.
+- **IDs** are in the `core` namespace. An entity that only one repository knows is registered there, not here. Two IDs may not differ only in case.
 - **accounts**: system name to a list of values, always strings, so that `0001` keeps its zeros. An account belongs to exactly one entity of a type.
 - **names** may be shared by different people. A shared name blocks until someone decides: merge the entries, or list the name under `homonyms` with everyone who holds it. A new holder blocks again.
 - Every entry carries the fact envelope. `version` is a whole number that goes up with every change.
@@ -78,5 +78,5 @@ From Python: `identity.load(path).resolve(reference, etype, system)`. `load` rai
 
 ## Exports
 
-- `aliases identity.json --type Person --type Project` prints an `aliases.json` (`manifest.md`). Ambiguous spellings are left out and listed on stderr.
+- `aliases identity.json --type Person --type Project` prints an `aliases.json` (`manifest.md`). A merged ID is listed as a spelling of the ID it now stands for. Ambiguous spellings and split IDs are left out and listed on stderr.
 - `table identity.json --type Person` prints a CSV of live IDs without names or accounts. Map it as `core:Person` and gate 2 can tell linked references from orphans. Merged and split IDs are not in it, so facts that still use one are reported and can be relinked with `resolve`.

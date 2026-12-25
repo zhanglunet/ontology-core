@@ -209,7 +209,11 @@ class Registry:
                 "candidates": sorted(found) if status == "ambiguous" else []}
 
     def aliases(self, types=None):
-        """(alias table, spellings left out because they are ambiguous)."""
+        """(alias table, spellings left out because they are ambiguous).
+
+        A merged ID is a spelling of the ID it redirects to, so that readers
+        of the table still find facts linked before the merge.
+        """
         table, left_out = {}, {}
         types = set(types or (t for t, _ in self.index))
         for (etype, _), found in self.index.items():
@@ -222,6 +226,13 @@ class Registry:
                     table[text] = next(iter(owners))
                 else:
                     left_out[alias_key(text)] = sorted(owners)
+        for urn, entry in self.entities.items():
+            if "redirect_to" in entry and type_of(urn) in types:
+                targets = self.final_ids(urn)
+                if len(targets) == 1:
+                    table[urn] = next(iter(targets))
+                else:
+                    left_out[urn] = sorted(targets)
         return dict(sorted(table.items())), dict(sorted(left_out.items()))
 
     def rows(self, etype):
@@ -244,8 +255,11 @@ def check(doc, core):
     if not isinstance(entities, dict) or not entities:
         return None, errors + ["entities must be a non-empty object"], warnings
 
-    core_types = set(core["entities"])
+    core_types, spelled = set(core["entities"]), {}
     for urn, entry in entities.items():
+        twin = spelled.setdefault(alias_key(urn), urn)
+        if twin != urn:  # alias tables ignore case, so one would answer for the other
+            errors.append(f"{twin!r} and {urn!r} differ only in case or spacing")
         problem = urn_error(urn, "core", core_types, set())
         if problem is None and not urn.startswith("urn:onto:core:"):
             problem = "is not a shared core entity; its own repository registers it"
