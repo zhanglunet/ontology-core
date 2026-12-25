@@ -211,11 +211,12 @@ class Registry:
     def aliases(self, types=None):
         """(alias table, spellings left out because they are ambiguous)."""
         table, left_out = {}, {}
+        types = set(types or (t for t, _ in self.index))
         for (etype, _), found in self.index.items():
-            if types and etype not in types:
+            if etype not in types:
                 continue
             for _, _, text in found:
-                owners = {urn for t in (types or {t for t, _ in self.index})
+                owners = {urn for t in types
                           for urn, _, _ in self.index.get((t, alias_key(text)), [])}
                 if len(owners) == 1:
                     table[text] = next(iter(owners))
