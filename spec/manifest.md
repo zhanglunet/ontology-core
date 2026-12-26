@@ -17,14 +17,14 @@ ontology/
 ```json
 {
   "namespace": "meeting",
-  "core_version": "0.1.0",
+  "core_version": "0.2.0",
   "owner": "meeting-agent",
   "data_scope": {"visibility": "participants_and_series_members"}
 }
 ```
 
 - `namespace`: short, stable, unique in the registry. Used in IDs: `urn:onto:meeting:Decision:...`
-- `core_version`: the core version this domain ontology extends.
+- `core_version`: the core version this domain ontology was written for. A newer core of the same major version still reads it (see `versioning.md`).
 - `owner`: who reviews changes to this directory.
 - `data_scope`: who may see this domain's facts. Permissions travel with the source and are never widened downstream.
 

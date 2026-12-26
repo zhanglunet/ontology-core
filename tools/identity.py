@@ -22,7 +22,7 @@ import sys
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from validate import URN_RE, alias_key, load_json, urn_error  # noqa: E402
+from validate import URN_RE, alias_key, load_json, urn_error, version_error  # noqa: E402
 
 CORE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "core", "core.json")
 TOP_KEYS = {"core_version", "entities", "homonyms", "notes"}
@@ -249,8 +249,9 @@ def check(doc, core):
     unknown = sorted(set(doc) - TOP_KEYS)
     if unknown:
         errors.append(f"unknown keys {unknown}")
-    if doc.get("core_version") != core["version"]:
-        errors.append(f"core_version {doc.get('core_version')!r} != core {core['version']!r}")
+    problem = version_error(doc.get("core_version"), core["version"])
+    if problem:
+        errors.append(problem)
     entities = doc.get("entities")
     if not isinstance(entities, dict) or not entities:
         return None, errors + ["entities must be a non-empty object"], warnings

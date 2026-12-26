@@ -1,6 +1,7 @@
 # Contributing
 
 - Core changes are constitutional: adding entities/relations is a minor version; changing meaning or removing concepts is a major version with a migration path and redirects. Core PRs need review from at least two consuming repositories.
+- Changes to `core/`, `spec/` or `tools/` that a consuming repository would notice get a line under "Unreleased" in `CHANGELOG.md`. Releases follow `spec/versioning.md`.
 - Domain ontologies live in their own repositories (`ontology/` directory); this repo holds only the shared core, specs, validator, and fictional examples.
 - No real names, company-internal mappings, production schemas, or identity lists in this repo. Examples are fictional.
 - Run before submitting:
