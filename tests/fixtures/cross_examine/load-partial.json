@@ -1,0 +1,7 @@
+{
+  "status": "partial",
+  "jobs": [
+    {"name": "tables"},
+    {"name": "documents", "error": "1 of 3 documents weren't read: 服务规范修订通知-2025-09.md"}
+  ]
+}
