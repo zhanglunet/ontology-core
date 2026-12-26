@@ -425,8 +425,9 @@ def validate(ontology_dir, core):
         for rel, target in relations.items():
             if not type_known(target, core_entities, domain_entities):
                 errors.append(f"entity {name} relation {rel} -> unknown type {target!r}")
-        for attr, attr_spec in section(spec, "attributes", f"entity {name}", errors).items():
-            check_attribute(f"entity {name} attribute {attr}", attr_spec, errors)
+        effective, _ = full_model(name, entities, core["entities"])
+        for attr in section(spec, "attributes", f"entity {name}", errors):
+            check_attribute(f"entity {name} attribute {attr}", effective[attr], errors)
         check_inherited(name, spec, entities, core["entities"], errors)
 
     check_mappings(section(docs["mappings.json"], "mappings", "mappings.json", errors),

@@ -637,6 +637,18 @@ class DeclaredChecksTest(unittest.TestCase):
         self.assertEqual(self.attribute({"type": "date", "future": True}, ["2031-01-01"],
                                         column="signed"), {})
 
+    def test_declaration_replaces_the_guess_from_the_column_name(self):
+        plain = [100000 + n for n in range(12)]
+        for column, spec, values in (
+                ("amount", {"type": "number", "unit": "none"}, plain + [1]),
+                ("price", {"type": "string"}, ["on request"]),
+                ("signed", {"type": "string"}, ["2031-01-01", "by the board"]),
+                ("status", {"enum": ["1", "done"]}, ["1", "done"])):
+            with self.subTest(column):
+                self.assertEqual(self.attribute(spec, values, column=column), {})
+        self.assertEqual(self.attribute({"type": "number", "unit": "元"}, plain + [1],
+                                        column="amount"), {"unit_anomaly": "block"})
+
     def test_columns_no_check_looked_at_are_reported(self):
         self.assertEqual(self.attribute({}, ["x"]), {"column_unchecked": "warn"})
         self.assertEqual(self.attribute({"type": "string"}, ["x"]), {})

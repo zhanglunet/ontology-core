@@ -275,15 +275,17 @@ def is_number(text, integer=False):
     return re.fullmatch(pattern, text) is not None
 
 
-def with_declared(names, declared, tname):
-    """The built-in column names, then the columns declared for this table."""
-    return dict.fromkeys(names + tuple((declared or {}).get(tname, ())))
+def columns_to_check(names, tname, declared=None, typed=()):
+    """The built-in column names, except those the model describes itself, then
+    the columns it declares for this check. typed: (table, column) pairs."""
+    guessed = tuple(c for c in names if (tname, c) not in typed)
+    return dict.fromkeys(guessed + tuple((declared or {}).get(tname, ())))
 
 
-def check_unit_anomaly(tables, out, covered, declared=None):
+def check_unit_anomaly(tables, out, covered, declared=None, typed=()):
     """declared: {table: columns whose unit the model declares}."""
     for tname, rows in tables.items():
-        for col in with_declared(UNIT_COLS, declared, tname):
+        for col in columns_to_check(UNIT_COLS, tname, declared, typed):
             if not rows or col not in rows[0]:
                 continue
             texts = [r[col].strip() for r in rows if r[col].strip()]
@@ -332,9 +334,9 @@ def classify_enum(v):
     return "text"
 
 
-def check_enum_drift(tables, out, covered):
+def check_enum_drift(tables, out, covered, typed=()):
     for tname, rows in tables.items():
-        for col in ENUM_COLS:
+        for col in columns_to_check(ENUM_COLS, tname, typed=typed):
             if not rows or col not in rows[0]:
                 continue
             kinds = defaultdict(set)
@@ -398,11 +400,11 @@ def parse_moment(v):
         return None
 
 
-def check_dates(tables, out, covered, today=None, extra_cols=None, future_ok=()):
+def check_dates(tables, out, covered, today=None, extra_cols=None, future_ok=(), typed=()):
     """future_ok: (table, column) pairs declared to hold planned dates."""
     today = today or date.today()
     for tname, rows in tables.items():
-        for col in with_declared(DATE_COLS, extra_cols, tname):
+        for col in columns_to_check(DATE_COLS, tname, extra_cols, typed):
             if not rows or col not in rows[0]:
                 continue
             formats, future = defaultdict(int), []
@@ -711,6 +713,7 @@ class DeclaredChecks:
         self.covered = covered
         self.date_cols = defaultdict(list)
         self.future_ok = set()
+        self.typed = set()  # (table, column) pairs the built-in guesses must leave alone
         self.unit_cols = defaultdict(list)
         self.free_text = set()  # (table, column) pairs declared to need no check
         self.present = []
@@ -893,6 +896,8 @@ class DeclaredChecks:
     def check_attribute(self, table, col, spec):
         """The declared type, unit and uniqueness of a column."""
         kind = spec.get("type")
+        if kind or "enum" in spec:
+            self.typed.add((table, col))
         values = [r[col].strip() for r in self.tables[table] if r[col].strip()]
         if kind == "string":
             self.free_text.add((table, col))
@@ -1001,11 +1006,12 @@ def examine(data_dir, load_path=None, today=None, ontology_dir=None, core=None):
             declared.run()
     check_duplicates(tables, out, covered)
     check_reporting_cycle(tables, out, covered)
-    check_unit_anomaly(tables, out, covered, declared.unit_cols if declared else None)
-    check_enum_drift(tables, out, covered)
+    typed = declared.typed if declared else ()
+    check_unit_anomaly(tables, out, covered, declared.unit_cols if declared else None, typed)
+    check_enum_drift(tables, out, covered, typed)
     check_dates(tables, out, covered, today=today,
                 extra_cols=declared.date_cols if declared else None,
-                future_ok=declared.future_ok if declared else ())
+                future_ok=declared.future_ok if declared else (), typed=typed)
     check_refs(tables, out, covered, declared.relations if declared else ())
     check_discontinued(tables, out, covered)
     check_policy_conflicts(docs, out)

@@ -191,6 +191,16 @@ class ValidateTest(unittest.TestCase):
                      {"unique": "yes"}, {"future": True}, {"enum": []}):
             self.assertNotEqual(attribute(spec), [], spec)
 
+    def test_attribute_completes_what_it_inherits(self):
+        def child(inherited, own):
+            return self.entities(A={"attributes": {"x": inherited}},
+                                 B={"extends": "A", "attributes": {"x": own}})
+        amount = {"type": "number", "unit": "元"}
+        self.assertEqual(child({"type": "date"}, {"future": True}), [])
+        self.assertEqual(child(amount, {"type": "number", "unique": True}), [])
+        self.assertNotEqual(child(amount, {"unit": "万元"}), [])
+        self.assertNotEqual(child({"type": "string"}, {"future": True}), [])
+
     def test_code_tables_lead_to_declared_values(self):
         def tables(doc):
             return self.errors_for(aliases={"aliases": {}, "code_tables": doc})
