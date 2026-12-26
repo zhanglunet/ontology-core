@@ -156,6 +156,49 @@ class ValidateTest(unittest.TestCase):
             with self.subTest(docs):
                 self.assertNotEqual(self.errors_for(**docs), [])
 
+    def entities(self, **entities):
+        return self.errors_for(model={"entities": {"Widget": {}, **entities}})
+
+    def test_extends_must_lead_to_one_type(self):
+        self.assertEqual(self.entities(A={"extends": "B"}, B={"extends": "core:Task"}), [])
+        for entities in ({"A": {"extends": "B"}, "B": {"extends": "A"}},
+                         {"A": {"extends": "A"}}, {"A": {"extends": "*"}},
+                         {"A": {"extends": ["core:Task"]}}):
+            with self.subTest(entities):
+                self.assertNotEqual(self.entities(**entities), [])
+
+    def test_inherited_meaning_may_be_narrowed_not_changed(self):
+        def decision(status=None, target="core:Meeting"):
+            return self.entities(Review={"extends": "core:Meeting"}, D={
+                "extends": "core:Decision", "attributes": {"status": status or {}},
+                "relations": {"decided_in": target}})
+        for args in ((), ({"enum": ["decided"]},), ({"notes": "x"}, "Review")):
+            self.assertEqual(decision(*args), [])
+        for args in (({"enum": ["yes", "no"]},), ({"meanings": {"decided": "maybe"}},),
+                     (None, "Widget"), (None, "*"), (None, ["core:Meeting", "core:Person"])):
+            with self.subTest(args):
+                self.assertTrue(any("redefines the inherited" in e for e in decision(*args)))
+
+    def test_attribute_declarations(self):
+        def attribute(spec):
+            return self.entities(A={"attributes": {"x": spec}})
+        for spec in ({}, {"type": "string"}, {"type": "number", "unit": "元"},
+                     {"type": "integer", "unit": "none"}, {"type": "date", "future": True},
+                     {"enum": ["a"], "unique": False}):
+            self.assertEqual(attribute(spec), [], spec)
+        for spec in ({"type": "text"}, {"type": ["string"]}, {"type": None}, {"type": "number"},
+                     {"type": "string", "unit": "元"}, {"unit": "元"}, {"uniqe": True},
+                     {"unique": "yes"}, {"future": True}, {"enum": []}):
+            self.assertNotEqual(attribute(spec), [], spec)
+
+    def test_code_tables_lead_to_declared_values(self):
+        def tables(doc):
+            return self.errors_for(aliases={"aliases": {}, "code_tables": doc})
+        self.assertEqual(tables({"s": {"open": "undecided", "done": "decided"}}), [])
+        for doc in ({"s": {"open": "no_such_status"}}, {"s": {"done": 1}},
+                    {"s": {"": "decided"}}, {"s": []}, []):
+            self.assertNotEqual(tables(doc), [], doc)
+
 
 if __name__ == "__main__":
     unittest.main()

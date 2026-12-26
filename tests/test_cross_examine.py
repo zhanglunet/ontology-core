@@ -453,6 +453,16 @@ class ReadingTest(unittest.TestCase):
         self.assertEqual(self.checks({"p.csv": "price\n1\n"}),
                          {"table_unchecked": "warn", "nothing_examined": "block"})
 
+    def test_numbers_that_cannot_be_read_are_reported(self):
+        amounts = "".join(f"{100 + n}\n" for n in range(12))
+        self.assertEqual(self.checks({"c.csv": f"amount\n{amounts}"}), {})
+        self.assertEqual(self.checks({"c.csv": f"amount\n{amounts}18.6万\n"}),
+                         {"unparseable_number": "warn"})
+
+    def test_coverage_lists_unchecked_documents(self):
+        _, coverage = self.examine({"a.md": "付款期限为 30 天", "b.md": "响应时限 4 小时"})
+        self.assertEqual(coverage["unchecked_documents"], ["a.md"])
+
     def test_coverage_lists_unchecked_columns(self):
         _, coverage = self.examine({"c.csv": "signed,colour\n2026-01-01,red\n"})
         self.assertEqual(coverage["tables"]["c"]["unchecked_columns"], ["colour"])
@@ -480,6 +490,8 @@ class DeclaredChecksTest(unittest.TestCase):
             files["people.json"] = [
                 {"pid": p, "evidence": "hr", "recorded_at": "2026-01-01", "version": 1,
                  "data_scope": "team", "member_of": ""} for p in people]
+        for name in (model or self.MODEL)["entities"]:
+            mappings.setdefault(name, {})
         ontology = {
             "manifest.json": {"namespace": "demo", "core_version": "0.1.0", "owner": "o",
                               "data_scope": {"visibility": "team"}},
@@ -533,6 +545,7 @@ class DeclaredChecksTest(unittest.TestCase):
 
     def test_declared_relation_replaces_the_built_in_guess(self):
         row = self.row(1, assignee_id=self.PERSON)
+        del row["about"]
         fields = {**self.FIELDS, "about": "assignee_id"}
         self.assertEqual(self.problems([row], fields=fields, table="tickets",
                                        data_table="tickets"), {})
@@ -587,6 +600,64 @@ class DeclaredChecksTest(unittest.TestCase):
     def test_invalid_ontology_blocks(self):
         self.assertEqual(self.problems([self.row(1)], model={"entities": {"Note": {
             "relations": {"x": "Nope"}}}}).get("invalid_ontology"), "block")
+
+    def attribute(self, spec, values, column="odd_name"):
+        """The problems of a column the tool has no built-in knowledge of."""
+        model = {"entities": {"Note": {"attributes": {column: spec},
+                                       "relations": self.MODEL["entities"]["Note"]["relations"]}}}
+        rows = [self.row(n, **{column: v}) for n, v in enumerate(values, 1)]
+        for r in rows:
+            del r["kind"]
+        return self.problems(rows, model=model)
+
+    def test_declared_types_are_checked_whatever_the_column_is_called(self):
+        amount = {"type": "number", "unit": "元"}
+        plain = [100000 + n for n in range(12)]
+        for spec, values, expected in (
+                (amount, plain, {}),
+                (amount, plain + [18.6], {"unit_anomaly": "block"}),
+                (amount, [18.6] * 11 + [186000], {"unit_anomaly": "block"}),
+                (amount, plain + ["18.6万"], {"invalid_value": "block"}),
+                (amount, plain + ["nan"], {"invalid_value": "block"}),
+                (amount, [1, 100000], {"unit_unchecked": "warn"}),
+                ({"type": "number", "unit": "none"}, plain + [1], {}),
+                ({"type": "integer", "unit": "none"}, [1, 2.5], {"invalid_value": "block"}),
+                ({"type": "boolean"}, [True, "False", ""], {}),
+                ({"type": "boolean"}, ["maybe"], {"invalid_value": "block"}),
+                ({"type": "date"}, ["2026-01-01"], {}),
+                ({"type": "date"}, ["2031-01-01"], {"future_date": "block"}),
+                ({"type": "date"}, ["soon"], {"unparseable_date": "warn"}),
+                ({"type": "date", "future": True}, ["2031-01-01"], {}),
+                ({"type": "string", "unique": True}, ["H1", "H2", "", ""], {}),
+                ({"unique": True}, ["H1", "H1"], {"duplicate_value": "block"})):
+            with self.subTest(spec=spec, values=values[-2:]):
+                self.assertEqual(self.attribute(spec, values), expected)
+
+    def test_planned_dates_may_use_a_built_in_column_name(self):
+        self.assertEqual(self.attribute({"type": "date", "future": True}, ["2031-01-01"],
+                                        column="signed"), {})
+
+    def test_columns_no_check_looked_at_are_reported(self):
+        self.assertEqual(self.attribute({}, ["x"]), {"column_unchecked": "warn"})
+        self.assertEqual(self.attribute({"type": "string"}, ["x"]), {})
+        self.assertEqual(self.problems([self.row(1, extra="x")]), {"column_unchecked": "warn"})
+
+    def test_relation_accepts_types_that_extend_its_target(self):
+        model = {"entities": {**self.MODEL["entities"],
+                              "Chore": {"extends": "core:Task"}, "SubChore": {"extends": "Chore"},
+                              "Other": {}}}
+        model["entities"]["Note"] = {**model["entities"]["Note"], "relations": {
+            "about": "core:Task", "supersedes": "Note"}}
+        for urn, expected in (
+                ("urn:onto:demo:SubChore:1", {"unverified_reference": "warn"}),
+                ("urn:onto:demo:Other:1", {"invalid_reference": "block", "link_rate": "block"}),
+                # Only that repository knows what its own type extends.
+                ("urn:onto:meeting:ActionItem:1", {"unverified_reference": "warn"}),
+                ("urn:onto:meeting:Person:1", {"invalid_reference": "block",
+                                               "link_rate": "block"})):
+            with self.subTest(urn):
+                self.assertEqual(self.problems([self.row(1, about=urn)], model=model,
+                                               people=None), {**expected, "entity_unchecked": "warn"})
 
 
 if __name__ == "__main__":

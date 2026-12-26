@@ -15,7 +15,9 @@ mixing, ambiguous/unparseable dates and future dates, orphan references, link ra
 orders after product discontinuation, policy-number conflicts across
 documents, synonym drift, department rename candidates, partial loads,
 unread files. With --ontology, tables named in mappings.json are also checked
-against model.json: IDs, fact envelope, enums, references and link rates.
+against model.json: IDs, fact envelope, enums, declared types, units and
+uniqueness, references and link rates. Columns of such a table that no check
+looked at are reported.
 
 Finding nothing to check is a block finding, never a pass.
 
@@ -268,18 +270,38 @@ def check_reporting_cycle(tables, out, covered):
                                table=tname, cycle=labels))
 
 
-def check_unit_anomaly(tables, out, covered):
+def is_number(text, integer=False):
+    pattern = r"[+-]?\d+(\.0+)?" if integer else r"[+-]?\d+(\.\d+)?([eE][+-]?\d+)?"
+    return re.fullmatch(pattern, text) is not None
+
+
+def with_declared(names, declared, tname):
+    """The built-in column names, then the columns declared for this table."""
+    return dict.fromkeys(names + tuple((declared or {}).get(tname, ())))
+
+
+def check_unit_anomaly(tables, out, covered, declared=None):
+    """declared: {table: columns whose unit the model declares}."""
     for tname, rows in tables.items():
-        for col in UNIT_COLS:
+        for col in with_declared(UNIT_COLS, declared, tname):
             if not rows or col not in rows[0]:
                 continue
-            vals = []
-            for r in rows:
-                try:
-                    vals.append(float(r[col]))
-                except (TypeError, ValueError):
-                    pass
+            texts = [r[col].strip() for r in rows if r[col].strip()]
+            vals = [float(t) for t in texts if is_number(t)]
+            is_declared = col in (declared or {}).get(tname, ())
+            unreadable = [t for t in texts if not is_number(t)]
+            if unreadable and not is_declared:  # a declared column blocks on these
+                out.append(finding(
+                    "unparseable_number", "warn",
+                    f"{tname}.{col}: {len(unreadable)} value(s) not readable as a number "
+                    f"{samples(unreadable)}; excluded from the unit check",
+                    table=tname, column=col, count=len(unreadable)))
             if len(vals) < 10:
+                if vals and is_declared:
+                    out.append(finding(
+                        "unit_unchecked", "warn",
+                        f"{tname}.{col}: only {len(vals)} number(s), too few to tell whether "
+                        "units are mixed", table=tname, column=col, count=len(vals)))
                 continue
             covered[tname].add(col)
             med = statistics.median(vals)
@@ -291,6 +313,15 @@ def check_unit_anomaly(tables, out, covered):
                     f"median {med:g} (suspected unit mixing, e.g. 万元 vs 元); "
                     "flagged, not converted",
                     table=tname, column=col, count=len(small), total=len(vals)))
+            # Real amounts spread further upwards, so the bar is higher here.
+            large = [v for v in vals if med > 0 and v > med * 1000]
+            if large:
+                out.append(finding(
+                    "unit_anomaly", "block",
+                    f"{tname}.{col}: {len(large)}/{len(vals)} values are >1000x above "
+                    f"median {med:g} (suspected unit mixing, e.g. 元 vs 万元); "
+                    "flagged, not converted",
+                    table=tname, column=col, count=len(large), total=len(vals)))
 
 
 def classify_enum(v):
@@ -367,10 +398,11 @@ def parse_moment(v):
         return None
 
 
-def check_dates(tables, out, covered, today=None, extra_cols=None):
+def check_dates(tables, out, covered, today=None, extra_cols=None, future_ok=()):
+    """future_ok: (table, column) pairs declared to hold planned dates."""
     today = today or date.today()
     for tname, rows in tables.items():
-        for col in DATE_COLS + tuple((extra_cols or {}).get(tname, ())):
+        for col in with_declared(DATE_COLS, extra_cols, tname):
             if not rows or col not in rows[0]:
                 continue
             formats, future = defaultdict(int), []
@@ -412,7 +444,7 @@ def check_dates(tables, out, covered, today=None, extra_cols=None):
                     f"{tname}.{col}: {len(unparseable)} value(s) not readable as a "
                     f"date {unparseable[:5]}; excluded from date checks",
                     table=tname, column=col, count=len(unparseable)))
-            if future:
+            if future and (tname, col) not in future_ok:
                 out.append(finding(
                     "future_date", "block",
                     f"{tname}.{col}: {len(future)} future date(s) {future[:5]}",
@@ -678,6 +710,10 @@ class DeclaredChecks:
         self.mappings = read("mappings.json").get("mappings", {})
         self.covered = covered
         self.date_cols = defaultdict(list)
+        self.future_ok = set()
+        self.unit_cols = defaultdict(list)
+        self.free_text = set()  # (table, column) pairs declared to need no check
+        self.present = []
         self.ids = {}
         self.relations = set()  # (table, column) pairs check_refs must not guess about
 
@@ -699,6 +735,23 @@ class DeclaredChecks:
         m = validate.URN_RE.fullmatch(urn)
         return bool(m) and (not targets or any(
             m.group(2) == etype and ns in ("core", m.group(1)) for ns, etype in targets))
+
+    def reference_fits(self, urn, targets):
+        """Whether a relation to targets may hold urn: True, False, or None if
+        only the repository that owns the type can tell what it extends."""
+        if self.is_a(urn, targets):
+            return True
+        m = validate.URN_RE.fullmatch(urn)
+        if not m:
+            return False
+        ns, etype = m.group(1), m.group(2)
+        if ns == self.namespace:
+            return any(self.full_type(t) in targets
+                       for t in validate.ancestry(etype, self.model))
+        if ns != "core" and etype not in self.core["entities"] and any(
+                target_ns == "core" for target_ns, _ in targets):
+            return None
+        return False
 
     def targets(self, target):
         """(namespace, type) pairs a relation may point to; empty means any."""
@@ -735,16 +788,29 @@ class DeclaredChecks:
         return present
 
     def run(self):
-        present = self.index_ids()
-        for name, mapping, table in present:
+        self.present = self.index_ids()
+        for name, mapping, table in self.present:
             self.check_entity(name, mapping, table)
 
-    def column(self, mapping, table, field):
-        """(column or None if the table lacks it, meaning of a blank)."""
+    def report_uncovered(self):
+        """Run last: the columns of mapped tables that no check looked at."""
+        for table in dict.fromkeys(table for _, _, table in self.present):
+            cols = [c for c in self.tables[table][0] if c not in self.covered[table]
+                    and (table, c) not in self.free_text]
+            if cols:
+                self.add("column_unchecked", "warn",
+                         f"{table}: no check applied to {cols}; declare a type, enum or unique "
+                         "in model.json, or type string if any text is fine",
+                         table=table, columns=cols)
+
+    def column(self, mapping, table, field, covers=True):
+        """(column or None if the table lacks it, meaning of a blank).
+        covers: whether the caller checks what the column holds."""
         column, blank_means = field_column(mapping, field)
         if column not in self.tables[table][0]:
             return None, blank_means
-        self.covered[table].add(column)
+        if covers:
+            self.covered[table].add(column)
         return column, blank_means
 
     def check_ids(self, name, mapping, table):
@@ -788,7 +854,7 @@ class DeclaredChecks:
                          "(name the source column in mappings.json fields)",
                          table=table, field=field)
                 continue
-            if field == "recorded_at" and col not in DATE_COLS:
+            if field == "recorded_at":
                 self.date_cols[table].append(col)
             blank = sum(not r[col].strip() for r in rows)
             if blank:
@@ -798,10 +864,13 @@ class DeclaredChecks:
                          table=table, column=col, field=field, count=blank)
 
         for attr, spec in attributes.items():
-            col, _ = self.column(mapping, table, attr)
+            col, _ = self.column(mapping, table, attr, covers=False)
             if not col:
                 unchecked.append(attr)
-            elif "enum" in spec:
+                continue
+            self.check_attribute(table, col, spec)
+            if "enum" in spec:
+                self.covered[table].add(col)
                 allowed = {to_text(v) for v in spec["enum"]}
                 bad = [r[col] for r in rows if r[col].strip() and r[col].strip() not in allowed]
                 if bad:
@@ -821,6 +890,41 @@ class DeclaredChecks:
                      f"{table}: {name} declares {unchecked} but the data has no such "
                      "column; not checked", table=table, fields=unchecked)
 
+    def check_attribute(self, table, col, spec):
+        """The declared type, unit and uniqueness of a column."""
+        kind = spec.get("type")
+        values = [r[col].strip() for r in self.tables[table] if r[col].strip()]
+        if kind == "string":
+            self.free_text.add((table, col))
+        elif kind in validate.DATE_TYPES:  # check_dates reads the values
+            self.covered[table].add(col)
+            self.date_cols[table].append(col)
+            if spec.get("future"):
+                self.future_ok.add((table, col))
+        elif kind:
+            self.covered[table].add(col)
+            bad = [v for v in values if not self.has_type(v, kind)]
+            if bad:
+                self.add("invalid_value", "block",
+                         f"{table}.{col}: {len(bad)} value(s) are not {kind} {samples(bad)}",
+                         table=table, column=col, count=len(bad))
+            if spec.get("unit", "none") != "none":
+                self.unit_cols[table].append(col)
+        if spec.get("unique"):
+            self.covered[table].add(col)
+            repeated = [v for v, n in Counter(values).items() if n > 1]
+            if repeated:
+                self.add("duplicate_value", "block",
+                         f"{table}.{col}: {len(repeated)} value(s) declared unique are used "
+                         f"more than once {samples(repeated)}",
+                         table=table, column=col, count=len(repeated))
+
+    @staticmethod
+    def has_type(value, kind):
+        if kind == "boolean":
+            return value.lower() in ("true", "false")
+        return is_number(value, integer=kind == "integer")
+
     def check_relation(self, table, rel, col, raw, target):
         rows = self.tables[table]
         self.relations.update((table, c) for c in (col, raw) if c)
@@ -833,7 +937,8 @@ class DeclaredChecks:
                     unresolved.append(r[raw].strip())
                 continue
             value = self.full_reference(value, targets)
-            if not self.is_a(value, targets):
+            fits = self.reference_fits(value, targets)
+            if fits is False:
                 invalid.append(value)
                 continue
             known = self.ids.get(validate.URN_RE.fullmatch(value).groups()[:2])
@@ -896,17 +1001,22 @@ def examine(data_dir, load_path=None, today=None, ontology_dir=None, core=None):
             declared.run()
     check_duplicates(tables, out, covered)
     check_reporting_cycle(tables, out, covered)
-    check_unit_anomaly(tables, out, covered)
+    check_unit_anomaly(tables, out, covered, declared.unit_cols if declared else None)
     check_enum_drift(tables, out, covered)
     check_dates(tables, out, covered, today=today,
-                extra_cols=declared.date_cols if declared else None)
+                extra_cols=declared.date_cols if declared else None,
+                future_ok=declared.future_ok if declared else ())
     check_refs(tables, out, covered, declared.relations if declared else ())
     check_discontinued(tables, out, covered)
     check_policy_conflicts(docs, out)
     check_synonyms(tables, docs, out)
     check_load(load_path, out)
+    if declared:
+        declared.report_uncovered()
 
-    coverage = {"tables": {}, "documents": len(docs)}
+    coverage = {"tables": {}, "documents": len(docs), "unchecked_documents": [
+        fn for fn, text in docs.items()
+        if not any(pat.search(text) for _, pat in POLICY_PATTERNS)]}
     for tname, rows in tables.items():
         cols = list(rows[0]) if rows else []
         checked = [c for c in cols if c in covered[tname]]
@@ -918,7 +1028,7 @@ def examine(data_dir, load_path=None, today=None, ontology_dir=None, core=None):
                                f"{tname}: no check applied to any column; describe the "
                                "table in an ontology/ directory and pass --ontology",
                                table=tname))
-    has_policy = any(pat.search(text) for _, pat in POLICY_PATTERNS for text in docs.values())
+    has_policy = len(coverage["unchecked_documents"]) < len(docs)
     if not has_policy and not any(t["checked_columns"] for t in coverage["tables"].values()):
         out.append(finding("nothing_examined", "block",
                            f"{len(tables)} table(s) and {len(docs)} document(s) read, but "

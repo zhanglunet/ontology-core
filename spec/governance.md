@@ -20,7 +20,8 @@ Red line: **silent errors are zero-tolerance.** Wrong-and-flagged may warn; wron
 - Link rate per relation, with denominators (see `ids.md` thresholds).
 - Cycle detection (e.g. reporting loops) flagged in the draft, not discovered at query time.
 - Policy numbers in documents extracted and conflicts surfaced for adjudication; the current value wins by effective date, history is kept.
-- Unread files, malformed rows and data that no check recognizes are reported. Finding nothing to check blocks; it is not a pass.
+- Declared types, units and uniqueness are checked under any column name (see `manifest.md`). Without a declaration, only well-known column names are.
+- Unread files, malformed rows and data that no check recognizes are reported. Policy figures are only recognized for response hours and refund limits; `coverage.unchecked_documents` lists the documents with neither. Finding nothing to check blocks; it is not a pass.
 - Tables described in `mappings.json` are checked against the model: IDs, fact envelope, enums and references (see `manifest.md`).
 - Every quantitative claim in a draft ("all references resolved") recomputed from data before it is believed.
 

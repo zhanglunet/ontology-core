@@ -16,6 +16,9 @@ REQUIRED_FILES = ["manifest.json", "model.json", "mappings.json",
 MANIFEST_REQUIRED = ["namespace", "core_version", "owner", "data_scope"]
 SCALAR_TYPES = {"string", "integer", "number", "boolean", "date", "datetime"}
 TYPE_SPEC_KEYS = {"type", "list", "optional"}
+ATTRIBUTE_KEYS = {"type", "enum", "unit", "unique", "future", "meanings", "notes"}
+NUMERIC_TYPES = {"integer", "number"}
+DATE_TYPES = {"date", "datetime"}
 PROBE_QUERY_KEYS = {"entity", "where", "follow", "return"}
 URN_RE = re.compile(r"urn:onto:([a-z0-9-]+):([A-Za-z][A-Za-z0-9]*):([A-Za-z0-9][A-Za-z0-9._-]*)")
 URN_IN_TEXT_RE = re.compile(r"urn:onto:[A-Za-z0-9._:-]*", re.IGNORECASE)
@@ -124,8 +127,11 @@ def full_model(name, model_entities, core_entities):
     attributes, relations = {}, {}
     for is_core, spec in reversed(chain):
         for merged, key in ((attributes, "attributes"), (relations, "relations")):
-            if isinstance(spec.get(key), dict):
-                merged.update(spec[key])
+            for field, value in (spec[key] if isinstance(spec.get(key), dict) else {}).items():
+                if key == "attributes" and isinstance(value, dict):
+                    inherited = merged.get(field)
+                    value = {**(inherited if isinstance(inherited, dict) else {}), **value}
+                merged[field] = value
         if is_core:  # the core names its own types without a prefix
             for rel, target in spec.get("relations", {}).items():
                 if isinstance(target, list):
@@ -133,6 +139,99 @@ def full_model(name, model_entities, core_entities):
                 elif target != "*":
                     relations[rel] = f"core:{target}"
     return attributes, relations
+
+
+def ancestry(name, model_entities):
+    """The type itself, then every type it extends, nearest first."""
+    chain = []
+    while isinstance(name, str) and name not in chain:
+        chain.append(name)
+        spec = model_entities.get(name)
+        name = spec.get("extends") if isinstance(spec, dict) else None
+    return chain
+
+
+def check_extends(name, spec, core_entities, domain_entities, model_entities, errors):
+    """Whether the entity inherits from exactly one known type."""
+    ext = spec.get("extends")
+    if ext is None:
+        return
+    if not isinstance(ext, str) or ext == "*":
+        errors.append(f"entity {name}: extends must name one type, not {ext!r}")
+    elif not type_known(ext, core_entities, domain_entities):
+        errors.append(f"entity {name} extends unknown type {ext!r}")
+    else:
+        chain = ancestry(name, model_entities)
+        if model_entities.get(chain[-1], {}).get("extends") in chain:
+            errors.append(f"entity {name}: extends goes round in a circle "
+                          f"({' -> '.join(chain)})")
+
+
+def check_attribute(where, spec, errors):
+    unknown = sorted(set(spec) - ATTRIBUTE_KEYS)
+    if unknown:
+        errors.append(f"{where} has unknown keys {unknown}")
+    if "enum" in spec and not (isinstance(spec["enum"], list) and spec["enum"]):
+        errors.append(f"{where}: enum must be a non-empty list")
+    for flag in ("unique", "future"):
+        if not isinstance(spec.get(flag, False), bool):
+            errors.append(f"{where}: {flag} must be true or false")
+    kind = spec.get("type")
+    if "type" in spec and not (isinstance(kind, str) and kind in SCALAR_TYPES):
+        errors.append(f"{where} has unknown type {kind!r}")
+        return
+    if kind in NUMERIC_TYPES:
+        if not (isinstance(spec.get("unit"), str) and spec["unit"].strip()):
+            errors.append(f'{where} is a number and must declare its unit ("none" if it has none)')
+    elif "unit" in spec:
+        errors.append(f"{where}: unit needs type integer or number")
+    if "future" in spec and kind not in DATE_TYPES:
+        errors.append(f"{where}: future needs type date or datetime")
+
+
+def check_inherited(name, spec, model_entities, core_entities, errors):
+    """An entity may narrow what it inherits, never change its meaning."""
+    attributes, relations = full_model(spec.get("extends"), model_entities, core_entities)
+    own = spec.get("attributes")
+    for attr, attr_spec in (own if isinstance(own, dict) else {}).items():
+        inherited = attributes.get(attr)
+        if not isinstance(inherited, dict) or not isinstance(attr_spec, dict):
+            continue
+        for key in sorted((set(inherited) & set(attr_spec)) - {"notes"}):
+            old, new = inherited[key], attr_spec[key]
+            if key == "enum" and isinstance(old, list) and isinstance(new, list):
+                ok = all(v in old for v in new)
+            else:
+                ok = old == new
+            if not ok:
+                errors.append(f"entity {name} attribute {attr} redefines the inherited {key} "
+                              f"{old!r} as {new!r}")
+    own = spec.get("relations")
+    for rel, target in (own if isinstance(own, dict) else {}).items():
+        if rel not in relations:
+            continue
+        old = relations[rel] if isinstance(relations[rel], list) else [relations[rel]]
+        new = target if isinstance(target, list) else [target]
+        if "*" not in old and not all(
+                any(t in old for t in ancestry(n, model_entities)) for n in new):
+            errors.append(f"entity {name} relation {rel} redefines the inherited target "
+                          f"{relations[rel]!r} as {target!r}")
+
+
+def check_code_tables(doc, model_entities, core_entities, errors):
+    """Every code must lead to a value that some attribute declares."""
+    enums = [spec["enum"] for entities in (core_entities, model_entities)
+             for entity in entities.values() if isinstance(entity.get("attributes"), dict)
+             for spec in entity["attributes"].values()
+             if isinstance(spec, dict) and isinstance(spec.get("enum"), list)]
+    for name, table in section(doc, "code_tables", "aliases.json", errors).items():
+        targets = list(table.values())
+        if not all(isinstance(t, str) and t.strip() for t in targets) or not all(
+                code.strip() for code in table):
+            errors.append(f"code table {name} needs a non-empty text for every code and value")
+        elif not any(all(t in enum for t in targets) for enum in enums):
+            errors.append(f"code table {name}: no attribute in the model declares all of the "
+                          f"values {sorted(set(targets))} in its enum")
 
 
 def check_mappings(mappings, model_entities, core_entities, envelope, errors):
@@ -318,9 +417,7 @@ def validate(ontology_dir, core):
     for name, spec in entities.items():
         if name in core_entities:
             errors.append(f"entity {name} redefines a core concept; extend instead")
-        ext = spec.get("extends")
-        if ext is not None and not type_known(ext, core_entities, domain_entities):
-            errors.append(f"entity {name} extends unknown type {ext!r}")
+        check_extends(name, spec, core_entities, domain_entities, entities, errors)
         relations = spec.get("relations", {})
         if not isinstance(relations, dict):
             errors.append(f"entity {name}: relations must be an object")
@@ -329,14 +426,14 @@ def validate(ontology_dir, core):
             if not type_known(target, core_entities, domain_entities):
                 errors.append(f"entity {name} relation {rel} -> unknown type {target!r}")
         for attr, attr_spec in section(spec, "attributes", f"entity {name}", errors).items():
-            if "enum" in attr_spec and not (
-                    isinstance(attr_spec["enum"], list) and attr_spec["enum"]):
-                errors.append(f"entity {name} attribute {attr}: enum must be a non-empty list")
+            check_attribute(f"entity {name} attribute {attr}", attr_spec, errors)
+        check_inherited(name, spec, entities, core["entities"], errors)
 
     check_mappings(section(docs["mappings.json"], "mappings", "mappings.json", errors),
                    entities, core["entities"], core["fact_envelope"]["required"], errors)
     check_aliases(docs["aliases.json"].get("aliases", {}), ns,
                   core_entities, domain_entities, errors)
+    check_code_tables(docs["aliases.json"], entities, core["entities"], errors)
 
     caps = section(docs["capabilities.json"], "capabilities", "capabilities.json", errors)
     for name, spec in caps.items():

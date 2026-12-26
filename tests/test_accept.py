@@ -33,10 +33,11 @@ NOTES = [note(1, status="old"), note(2, replaces="n1"), note(3, about=PERSON + "
 
 
 class AcceptTest(unittest.TestCase):
-    def run_gate(self, probes, notes=NOTES, people=("p1", "p2"), private=False, model=MODEL):
+    def run_gate(self, probes, notes=NOTES, people=("p1", "p2"), private=False, model=MODEL,
+                 mappings=MAPPINGS):
         with tempfile.TemporaryDirectory() as onto, tempfile.TemporaryDirectory() as data:
             doc = {"probes": [{"question": "q", "expect": "a", **p} for p in probes]}
-            write_ontology(onto, model=model, mappings=MAPPINGS, probes=None if private else doc)
+            write_ontology(onto, model=model, mappings=mappings, probes=None if private else doc)
             tables = {"notes": notes}
             if people is not None:
                 tables["people"] = [{"id": PERSON + p, "data_scope": "all", **ENVELOPE}
@@ -52,6 +53,16 @@ class AcceptTest(unittest.TestCase):
                 with open(path, "w", encoding="utf-8") as f:
                     json.dump(doc, f)
             return ac.accept(data, onto, path, CORE)
+
+    def test_relation_to_an_extended_type_can_be_answered(self):
+        model = {"entities": {**MODEL["entities"], "Staff": {"extends": "core:Person"}}}
+        staff = "urn:onto:demo:Staff:s1"
+        mappings = {"mappings": {**MAPPINGS["mappings"], "Staff": {}}}
+        for urn in (staff, "urn:onto:hr:Employee:e1"):
+            with self.subTest(urn):
+                result = self.one({"where": {"about": urn}}, [NOTE + "n1"], model=model,
+                                  mappings=mappings, notes=[note(1, about=urn)])
+                self.assertEqual(result["status"], "pass", result)
 
     def one(self, query, answer, **kw):
         results, findings = self.run_gate(
