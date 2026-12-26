@@ -52,12 +52,40 @@ Domain entities either extend a core entity or stand alone with relations to cor
 
 Compare meanings, not spellings, before mapping a source's own status codes. If a source uses `pending` for a question that was left open, it maps to `undecided`; copied unchanged it passes every check and says the wrong thing. An entry that is only a suggestion or an action item is not a decision.
 
-Rules: no entity may reuse a core name; relation targets must resolve to a core type (`core:X`), a domain type, or `*`.
+Rules: no entity may reuse a core name; relation targets must resolve to a core type (`core:X`), a domain type, or `*`. `extends` names one type and may not go round in a circle.
+
+An entity may narrow what it inherits, for example by listing fewer `enum` values, setting `unique`, or pointing a relation at a type that extends the original target. It may not add values, change their meaning, allow future dates or repeated values that the original does not, or point the relation elsewhere.
+
+A relation accepts its target type and every type that extends it. A type of another repository is reported as unverified, because only that repository knows what it extends.
+
+### Attributes
+
+Say what an attribute holds, so that gate 2 can check it under any column name:
+
+```json
+{
+  "attributes": {
+    "contract_no": {"type": "string", "unique": true},
+    "value": {"type": "number", "unit": "元"},
+    "signed_on": {"type": "date"},
+    "due_on": {"type": "date", "future": true},
+    "stage": {"enum": ["draft", "active", "closed"]}
+  }
+}
+```
+
+- `type`: `string`, `integer`, `number`, `boolean`, `date` or `datetime`. `string` means that any text is fine. Boolean cells are `true` or `false`.
+- `unit`: required for numbers. Values far from the rest are flagged as mixed units. Use `"none"` for a number without a unit, such as a count; it gets no such check.
+- `unique`: no two rows may have the same value.
+- `future`: dates after today are allowed, for planned dates. Otherwise they block.
+- `enum`: the allowed values. `meanings` and `notes` are for readers.
+
+A column that none of these describes is reported as `column_unchecked`.
 
 ## mappings.json / aliases.json / probes.json
 
 - `mappings.json`: where each entity's facts come from (table, API, file). Every entity in `model.json` needs an entry. Real production mappings belong in a private overlay, not a public repo.
-- `aliases.json`: rename history and legacy code values, so normalization is deterministic and reviewable. Targets are either all stable IDs or all plain names. Two spellings that differ only in case or spacing must have the same target.
+- `aliases.json`: rename history and legacy code values, so normalization is deterministic and reviewable. Targets are either all stable IDs or all plain names. Two spellings that differ only in case or spacing must have the same target. `code_tables` lists legacy codes; all values of one table must be in the `enum` of one attribute. The tables are for the people and programs that prepare the data: gate 2 never converts a code, it blocks on it.
 - `probes.json`: questions the loaded ontology must answer, checked at the acceptance gate.
 
 All six files are required. Use an empty `aliases` object if there is nothing to rename.

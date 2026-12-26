@@ -73,7 +73,7 @@ class Runner:
         self.attributes, self.relations = validate.full_model(
             entity, self.checks.model, self.checks.core["entities"])
         for name in self.present:
-            if name != entity and self.extends(name, entity):
+            if name != entity and entity in validate.ancestry(name, self.checks.model):
                 notes.append(f"{name} extends {entity} but has its own table; not searched")
 
         # Before any filter: with no rows left, a missing column would go unnoticed.
@@ -107,15 +107,6 @@ class Runner:
                                 "does not have")
         return list(dict.fromkeys(values))
 
-    def extends(self, name, ancestor):
-        seen = set()
-        while name in self.checks.model and name not in seen:
-            seen.add(name)
-            name = self.checks.model[name].get("extends")
-            if name == ancestor:
-                return True
-        return False
-
     def column(self, field):
         col, blank_means = self.checks.column(self.mapping, self.table, field)
         if not col:
@@ -136,7 +127,8 @@ class Runner:
         if field == "id":
             return self.checks.is_a(value, [self.checks.full_type(self.entity)])
         if field in self.relations:
-            return self.checks.is_a(value, self.checks.targets(self.relations[field]))
+            return self.checks.reference_fits(
+                value, self.checks.targets(self.relations[field])) is not False
         enum = self.attributes.get(field, {}).get("enum")
         return not enum or value in {cx.to_text(v) for v in enum}
 
