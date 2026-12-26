@@ -278,6 +278,71 @@ class FixtureTest(unittest.TestCase):
         self.assertEqual(rates, [1.0] * 6)
 
 
+class LoadRecordTest(unittest.TestCase):
+    """--load-json: partial loads and unread documents. Records are fictional."""
+
+    ROOT = FixtureTest.ROOT
+    PARTIAL = os.path.join(ROOT, "load-partial.json")
+    UNREAD = "2 of 5 documents weren't read"
+
+    def load_findings(self, record):
+        """What a load record adds to the clean sample, which has no problems."""
+        with tempfile.TemporaryDirectory() as tmp:
+            write(tmp, "load.json", json.dumps(record))
+            findings = cx.cross_examine(os.path.join(self.ROOT, "clean"),
+                                        os.path.join(tmp, "load.json"),
+                                        today=date(2026, 12, 24))
+        return [f for f in findings if f["severity"] != "info"]
+
+    def test_complete_load_passes(self):
+        self.assertEqual(self.load_findings({"status": "succeeded", "jobs": [
+            {"name": "tables"}, {"name": "documents", "error": ""}]}), [])
+
+    def test_load_that_did_not_succeed_blocks(self):
+        for status in ("partial", "failed", "running"):
+            with self.subTest(status):
+                findings = self.load_findings({"status": status, "jobs": []})
+                self.assertEqual([(f["check"], f["severity"], f["status"]) for f in findings],
+                                 [("partial_load", "block", status)])
+
+    def test_partial_load_quotes_the_job_errors(self):
+        findings = self.load_findings({"status": "partial", "jobs": [
+            {"error": "orders: 3 rows rejected"}, {"name": "tables"},
+            {"error": "tickets: timed out"}]})
+        # Neither error is about documents, so the read rate is not in question.
+        self.assertEqual([f["check"] for f in findings], ["partial_load"])
+        self.assertIn("orders: 3 rows rejected", findings[0]["detail"])
+        self.assertIn("tickets: timed out", findings[0]["detail"])
+
+    def test_unread_documents_block_even_if_the_load_claims_success(self):
+        for error in (self.UNREAD, "policy.md was not read"):
+            with self.subTest(error):
+                findings = self.load_findings({"status": "succeeded", "jobs": [{"error": error}]})
+                self.assertEqual([(f["check"], f["severity"], f["error"]) for f in findings],
+                                 [("document_read_rate", "block", error)])
+
+    def test_each_job_with_unread_documents_is_reported(self):
+        findings = self.load_findings({"status": "partial", "jobs": [
+            {"error": self.UNREAD}, {"error": "orders: 3 rows rejected"},
+            {"error": "policy.md was not read"}]})
+        self.assertEqual([f["error"] for f in findings if f["check"] == "document_read_rate"],
+                         [self.UNREAD, "policy.md was not read"])
+
+    def test_dirty_sample_with_its_load_record(self):
+        dirty = os.path.join(self.ROOT, "dirty")
+        without, with_load = (cx.cross_examine(dirty, load, today=date(2026, 12, 24))
+                              for load in (None, self.PARTIAL))
+        added = [f for f in with_load if f not in without]
+        self.assertEqual([(f["check"], f["severity"]) for f in added],
+                         [("partial_load", "block"), ("document_read_rate", "block")])
+        self.assertEqual(len(with_load), len(without) + 2)
+
+    def test_command_line_exit_code(self):
+        command = ["cross_examine.py", os.path.join(self.ROOT, "clean")]
+        for extra, code in (([], 0), (["--load-json", self.PARTIAL], 1)):
+            with self.subTest(extra), redirect_stdout(io.StringIO()):
+                self.assertEqual(cx.main(command + extra), code)
+
 
 class ReadingTest(unittest.TestCase):
     def examine(self, files, **kw):

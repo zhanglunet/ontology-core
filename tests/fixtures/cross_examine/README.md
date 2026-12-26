@@ -12,6 +12,10 @@
   真实世界是 40 个客户、12 名员工、10 个产品，差额即重复实体。
 - `clean/`：5 张表（customers / employees / orders / products / tickets）
   + 3 份制度文档，无预埋问题。
+- `load-partial.json`：一份虚构的平台载入记录，只载入了一部分，3 份文档漏读 1 份。
+  它是后来为自动测试补写的，不是当时那份载入记录；字段按质证器读取的
+  `status` 和 `jobs[].error` 编写。脏样本带上它，比不带多报
+  `partial_load` 与 `document_read_rate` 两条 block。
 
 ## 当时运行的命令
 
