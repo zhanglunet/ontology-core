@@ -42,6 +42,16 @@ Domain entities either extend a core entity or stand alone with relations to cor
 }
 ```
 
+`core:Decision` has a `status`. Its values mean:
+
+| status | meaning |
+|---|---|
+| `decided` | The decision was made. |
+| `undecided` | The question was discussed and no decision was made. |
+| `pending` | It is not yet confirmed whether a decision was made, or what it was. |
+
+Compare meanings, not spellings, before mapping a source's own status codes. If a source uses `pending` for a question that was left open, it maps to `undecided`; copied unchanged it passes every check and says the wrong thing. An entry that is only a suggestion or an action item is not a decision.
+
 Rules: no entity may reuse a core name; relation targets must resolve to a core type (`core:X`), a domain type, or `*`.
 
 ## mappings.json / aliases.json / probes.json
