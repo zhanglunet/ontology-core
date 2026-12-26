@@ -1,6 +1,7 @@
 import copy
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -58,6 +59,26 @@ class ValidateTest(unittest.TestCase):
             write_ontology(tmp, caps=caps)
             errors = v.validate(tmp, CORE)
             self.assertTrue(any("gate=review" in e for e in errors), errors)
+
+    def test_core_version_within_a_major_version(self):
+        for declared, core, expected in (
+                ("1.2.3", "1.2.3", None), ("1.2.3", "1.3.0", None), ("1.9.0", "1.10.0", None),
+                ("0.1.0", "0.2.0", None), ("1.3.0", "1.2.9", "newer"),
+                ("1.2.4", "1.2.3", "newer"), ("0.9.0", "1.0.0", "major"),
+                ("2.0.0", "1.0.0", "major"), ("1.2", "1.2.3", "not a version"),
+                ("v1.2.3", "1.2.3", "not a version"), (None, "1.2.3", "not a version"),
+                (1.2, "1.2.3", "not a version")):
+            with self.subTest(declared=declared, core=core):
+                problem = v.version_error(declared, core)
+                if expected:
+                    self.assertIn(expected, problem)
+                else:
+                    self.assertIsNone(problem)
+
+    def test_changelog_describes_the_current_version(self):
+        with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as f:
+            released = re.findall(r"^## (\d\S*)", f.read(), re.MULTILINE)
+        self.assertEqual(released[0], CORE["version"])
 
     def test_core_version_mismatch_blocks(self):
         with tempfile.TemporaryDirectory() as tmp:

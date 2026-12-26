@@ -19,6 +19,7 @@ TYPE_SPEC_KEYS = {"type", "list", "optional"}
 ATTRIBUTE_KEYS = {"type", "enum", "unit", "unique", "future", "meanings", "notes"}
 NUMERIC_TYPES = {"integer", "number"}
 DATE_TYPES = {"date", "datetime"}
+VERSION_RE = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 PROBE_QUERY_KEYS = {"entity", "where", "follow", "return"}
 URN_RE = re.compile(r"urn:onto:([a-z0-9-]+):([A-Za-z][A-Za-z0-9]*):([A-Za-z0-9][A-Za-z0-9._-]*)")
 URN_IN_TEXT_RE = re.compile(r"urn:onto:[A-Za-z0-9._:-]*", re.IGNORECASE)
@@ -48,6 +49,23 @@ def load_json(path, errors):
         errors.append(f"{path} must contain a JSON object")
         return None
     return doc
+
+
+def version_error(declared, core_version):
+    """Why a file written for core version `declared` cannot be read with this
+    core, or None. Within a major version, newer cores read older files."""
+    m = VERSION_RE.fullmatch(declared) if isinstance(declared, str) else None
+    if not m:
+        return f"core_version {declared!r} is not a version such as {core_version!r}"
+    wanted = tuple(map(int, m.groups()))
+    have = tuple(map(int, core_version.split(".")))
+    if wanted[0] != have[0]:
+        return (f"core_version {declared!r} and core {core_version!r} are different major "
+                "versions; follow the migration path in CHANGELOG.md")
+    if wanted > have:
+        return (f"core_version {declared!r} is newer than core {core_version!r}; "
+                "upgrade the ontology-core you check with")
+    return None
 
 
 def section(doc, key, where, errors):
@@ -405,11 +423,9 @@ def validate(ontology_dir, core):
             errors.append(f"manifest.json missing field: {field}")
         elif not manifest[field]:
             errors.append(f"manifest.json field is empty: {field}")
-    if manifest.get("core_version") != core["version"]:
-        errors.append(
-            f"core_version {manifest.get('core_version')!r} != core {core['version']!r} "
-            "(declare the version you extend; upgrade deliberately)"
-        )
+    problem = version_error(manifest.get("core_version"), core["version"])
+    if problem:
+        errors.append(problem)
     if not isinstance(manifest.get("data_scope", {}), dict):
         errors.append("manifest.json: data_scope must be an object")
     ns = manifest.get("namespace", "")
@@ -486,6 +502,9 @@ def main(argv):
         print(f"{len(errors)} violation(s) in {ontology_dir}")
         return 1
     print(f"OK {ontology_dir} (core {core['version']})")
+    declared = load_json(os.path.join(ontology_dir, "manifest.json"), [])["core_version"]
+    if declared != core["version"]:
+        print(f"NOTE written for core {declared}; see CHANGELOG.md for what changed since")
     probes = load_json(os.path.join(ontology_dir, "probes.json"), [])["probes"]
     text_only = sum("query" not in p for p in probes)
     if text_only:

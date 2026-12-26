@@ -1,5 +1,5 @@
 {
-  "core_version": "0.1.0",
+  "core_version": "0.2.0",
   "notes": "Fictional example. A real registry lives in the private overlay, never in a public repository.",
   "entities": {
     "urn:onto:core:Person:example-001": {

@@ -12,7 +12,7 @@ Copying an ontology into ten repositories creates ten ontologies that drift apar
 - **Domain** (each repo): an `ontology/` directory extending the core, never redefining it.
 - **Runtime** (your platform): hosting, query, inference, actions. Git is the source of truth; a publish adapter syncs one way from repos to the platform, and platform feedback returns as issues/PRs.
 
-## Core entities (v0.1)
+## Core entities
 
 `Person`, `Organization`, `Project`, `Task`, `Document`, `Meeting`, `Decision`, `Contract`, `Agent`, `Capability`, `Evidence`, `Permission`
 
@@ -27,6 +27,7 @@ spec/ids.md             # stable IDs and identity resolution
 spec/identity.md        # identity registry format and rules
 spec/capabilities.md    # capability contracts (typed inputs/outputs)
 spec/governance.md      # three gates: entry, cross-examination, acceptance
+spec/versioning.md      # version numbers, releases and upgrading
 spec/adapter.md         # platform publish adapter interface
 spec/enterprise-deployment.md  # intranet overlay: the company dictionary
 tools/validate.py       # stdlib-only validator (no dependencies)

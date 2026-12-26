@@ -8,7 +8,7 @@ One JSON file that maps every name and account of a person, organization or proj
 
 ```json
 {
-  "core_version": "0.1.0",
+  "core_version": "0.2.0",
   "entities": {
     "urn:onto:core:Person:example-001": {
       "names": ["Example Person", "E. Person"],
