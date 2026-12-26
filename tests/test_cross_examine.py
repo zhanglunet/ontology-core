@@ -622,6 +622,8 @@ class DeclaredChecksTest(unittest.TestCase):
                 (amount, [1, 100000], {"unit_unchecked": "warn"}),
                 ({"type": "number", "unit": "none"}, plain + [1], {}),
                 ({"type": "integer", "unit": "none"}, [1, 2.5], {"invalid_value": "block"}),
+                ({"type": "number", "unit": "none"}, [".5", "-.25", "1.", "+2", "1e3"], {}),
+                ({"type": "number", "unit": "none"}, ["."], {"invalid_value": "block"}),
                 ({"type": "boolean"}, [True, "False", ""], {}),
                 ({"type": "boolean"}, ["maybe"], {"invalid_value": "block"}),
                 ({"type": "date"}, ["2026-01-01"], {}),

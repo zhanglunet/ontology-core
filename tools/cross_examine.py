@@ -271,7 +271,8 @@ def check_reporting_cycle(tables, out, covered):
 
 
 def is_number(text, integer=False):
-    pattern = r"[+-]?\d+(\.0+)?" if integer else r"[+-]?\d+(\.\d+)?([eE][+-]?\d+)?"
+    pattern = (r"[+-]?\d+(\.0*)?" if integer
+               else r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?")
     return re.fullmatch(pattern, text) is not None
 
 

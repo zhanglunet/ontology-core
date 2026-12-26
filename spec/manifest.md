@@ -54,7 +54,7 @@ Compare meanings, not spellings, before mapping a source's own status codes. If 
 
 Rules: no entity may reuse a core name; relation targets must resolve to a core type (`core:X`), a domain type, or `*`. `extends` names one type and may not go round in a circle.
 
-An entity may narrow what it inherits, for example by listing fewer `enum` values or pointing a relation at a type that extends the original target. It may not add values, change their meaning, or point the relation elsewhere.
+An entity may narrow what it inherits, for example by listing fewer `enum` values, setting `unique`, or pointing a relation at a type that extends the original target. It may not add values, change their meaning, allow future dates or repeated values that the original does not, or point the relation elsewhere.
 
 A relation accepts its target type and every type that extends it. A type of another repository is reported as unverified, because only that repository knows what it extends.
 

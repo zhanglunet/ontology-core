@@ -196,7 +196,14 @@ class ValidateTest(unittest.TestCase):
             return self.entities(A={"attributes": {"x": inherited}},
                                  B={"extends": "A", "attributes": {"x": own}})
         amount = {"type": "number", "unit": "元"}
-        self.assertEqual(child({"type": "date"}, {"future": True}), [])
+        planned = {"type": "date", "future": True}
+        for inherited, own in ((planned, {"future": True}), (planned, {"future": False}),
+                               ({}, planned), ({"unique": False}, {"unique": True})):
+            self.assertEqual(child(inherited, own), [])
+        for inherited, own in (({"type": "date"}, {"future": True}),
+                               ({"type": "date", "future": False}, {"future": True}),
+                               ({"unique": True}, {"unique": False})):
+            self.assertTrue(any("redefines the inherited" in e for e in child(inherited, own)))
         self.assertEqual(child(amount, {"type": "number", "unique": True}), [])
         self.assertNotEqual(child(amount, {"unit": "万元"}), [])
         self.assertNotEqual(child({"type": "string"}, {"future": True}), [])

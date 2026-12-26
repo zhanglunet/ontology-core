@@ -197,9 +197,16 @@ def check_inherited(name, spec, model_entities, core_entities, errors):
         inherited = attributes.get(attr)
         if not isinstance(inherited, dict) or not isinstance(attr_spec, dict):
             continue
+        # Left out, a flag means false; "future" on a declared date loosens it.
+        inherited = {"unique": False, **({"future": False} if "type" in inherited else {}),
+                     **inherited}
         for key in sorted((set(inherited) & set(attr_spec)) - {"notes"}):
             old, new = inherited[key], attr_spec[key]
-            if key == "enum" and isinstance(old, list) and isinstance(new, list):
+            if key == "unique":
+                ok = new or not old
+            elif key == "future":
+                ok = old or not new
+            elif key == "enum" and isinstance(old, list) and isinstance(new, list):
                 ok = all(v in old for v in new)
             else:
                 ok = old == new
