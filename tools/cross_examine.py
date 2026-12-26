@@ -600,24 +600,58 @@ def check_synonyms(tables, docs, out):
                            variants=old_names[:5]))
 
 
+def read_load_record(path):
+    """The platform's load record. Raises ValueError if it is not one."""
+    with open(path, encoding="utf-8-sig") as f:
+        load = json.load(f, object_pairs_hook=validate.unique_keys)
+    if not isinstance(load, dict):
+        raise ValueError("not an object")
+    jobs = load.get("jobs", [])
+    if not isinstance(jobs, list) or not all(isinstance(j, dict) for j in jobs):
+        raise ValueError("jobs is not a list of objects")
+    return load
+
+
 def check_load(load_path, out):
-    if not load_path:
+    """Only a record that says "succeeded", with no job saying otherwise, passes."""
+    if load_path is None:
         return
-    with open(load_path, encoding="utf-8") as f:
-        load = json.load(f)
+    try:
+        load = read_load_record(load_path)
+    except ValueError as e:
+        out.append(finding("invalid_load_record", "block",
+                           f"load record not understood ({e}); it does not show that "
+                           "the load succeeded"))
+        return
     status = load.get("status")
-    errors = [j.get("error", "") for j in load.get("jobs", []) if j.get("error")]
-    if status and status != "succeeded":
+    errors, unread, failed = [], [], False
+    for n, job in enumerate(load.get("jobs", []), 1):
+        error = to_text(job["error"]) if job.get("error") else ""
+        if error:
+            errors.append(error)
+        if "weren't read" in error or "not read" in error:
+            unread.append(error)
+        elif error:
+            failed = True
+        if job.get("status", "succeeded") != "succeeded":
+            failed = True
+            if not error:
+                errors.append(f"job {n} has status {job['status']!r}")
+    if status != "succeeded":
         out.append(finding(
             "partial_load", "block",
             f"load status={status!r} must not report success; errors: {errors}",
             status=status))
-    for err in errors:
-        if "weren't read" in err or "not read" in err:
-            out.append(finding(
-                "document_read_rate", "block",
-                f"documents not fully read: {err}; read rate must be 100%",
-                error=err))
+    elif failed:
+        out.append(finding(
+            "partial_load", "block",
+            f"load status={status!r} but not every job succeeded; errors: {errors}",
+            status=status))
+    for err in unread:
+        out.append(finding(
+            "document_read_rate", "block",
+            f"documents not fully read: {err}; read rate must be 100%",
+            error=err))
 
 
 def field_column(mapping, field):

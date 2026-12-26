@@ -4,7 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import date
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
@@ -327,6 +327,50 @@ class LoadRecordTest(unittest.TestCase):
             {"error": "policy.md was not read"}]})
         self.assertEqual([f["error"] for f in findings if f["check"] == "document_read_rate"],
                          [self.UNREAD, "policy.md was not read"])
+
+    def test_missing_status_is_not_success(self):
+        for record in ({}, {"jobs": []}, {"status": None}, {"status": ""},
+                       {"jobs": [{"error": "tickets: timed out"}]}):
+            with self.subTest(record):
+                self.assertEqual([(f["check"], f["severity"]) for f in self.load_findings(record)],
+                                 [("partial_load", "block")])
+
+    def test_failed_job_blocks_even_if_the_load_claims_success(self):
+        for job, reason in (({"error": "tickets: timed out"}, "tickets: timed out"),
+                            ({"error": "1 document could not be read"}, "could not be read"),
+                            ({"error": {"code": 7}}, '{"code": 7}'),
+                            ({"status": "failed"}, "job 2 has status 'failed'"),
+                            ({"status": None}, "job 2 has status None")):
+            with self.subTest(job):
+                findings = self.load_findings({"status": "succeeded", "jobs": [
+                    {"status": "succeeded"}, job]})
+                self.assertEqual([(f["check"], f["severity"]) for f in findings],
+                                 [("partial_load", "block")])
+                self.assertIn(reason, findings[0]["detail"])
+
+    def test_record_that_cannot_be_understood_blocks(self):
+        for text in (b"", b"{bad", b"[]", b"null", b'"succeeded"', b"\xff",
+                     b'{"status": "succeeded", "jobs": null}',
+                     b'{"status": "succeeded", "jobs": {"error": "x"}}',
+                     b'{"status": "succeeded", "jobs": ["failed"]}',
+                     b'{"status": "partial", "status": "succeeded"}'):
+            with self.subTest(text), tempfile.TemporaryDirectory() as tmp:
+                path = os.path.join(tmp, "load.json")
+                with open(path, "wb") as f:
+                    f.write(text)
+                out = []
+                cx.check_load(path, out)
+                self.assertEqual([(f["check"], f["severity"]) for f in out],
+                                 [("invalid_load_record", "block")])
+
+    def test_missing_record_file_is_a_usage_error(self):
+        # An empty path is what an unset shell variable leaves behind.
+        for path in ("", os.path.join(self.ROOT, "no-such-load.json")):
+            with self.subTest(path), redirect_stderr(io.StringIO()), \
+                    self.assertRaises(SystemExit) as caught:
+                cx.main(["cross_examine.py", os.path.join(self.ROOT, "clean"),
+                         "--load-json", path])
+            self.assertEqual(caught.exception.code, 2)
 
     def test_dirty_sample_with_its_load_record(self):
         dirty = os.path.join(self.ROOT, "dirty")

@@ -26,7 +26,7 @@ Red line: **silent errors are zero-tolerance.** Wrong-and-flagged may warn; wron
 
 ## Gate 3 — Acceptance (after load)
 
-- Load status is honest: partial loads never report success.
+- Load status is honest: partial loads never report success. `tools/cross_examine.py --load-json` checks the platform's load record, `{"status": ..., "jobs": [{"status": ..., "error": ...}]}`. It passes only if the load's `status` is `succeeded`, no job has an `error`, and every job that gives a `status` says `succeeded`. A record that is incomplete or cannot be understood blocks.
 - Probe questions (`probes.json`) answered correctly, including current policy values. `tools/accept.py` runs each probe's query over tables exported from the loaded ontology and compares the result with the declared answer. A probe that cannot run blocks (see `manifest.md`).
 - Ontology version bound to the source snapshot; rollback possible.
 - Drafting model pinned; model change re-runs all gates.
