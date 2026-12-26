@@ -1,57 +1,68 @@
 # ontology-core
 
-A federated ontology core for multi-repository systems: **one shared core + per-repo domain ontologies + stable-ID linking + capability contracts**.
+统一本体的开源总仓，面向多仓库系统：**一份共享的核心本体 + 每个仓库自己的领域本体 + 稳定编号关联 + 能力契约**。
 
-统一本体的开源总仓：一份核心本体 + 每仓领域本体 + 编号关联 + 契约调用。联邦式统一，不复制、不集中搬数据、不另造平台。
+联邦式统一：不把本体复制到各仓，不集中搬数据，也不另造平台。
 
-## Why federated
+## 为什么用联邦式
 
-Copying an ontology into ten repositories creates ten ontologies that drift apart. Centralizing all data into one store breaks permission boundaries. Federation keeps semantics unified while data and permissions stay with each repository:
+把一份本体复制到十个仓库，就会得到十份各自走样的本体；把所有数据集中到一处，又会打破权限边界。联邦式让语义保持统一，数据和权限仍留在各自的仓库：
 
-- **Core** (this repo): 12 shared entities, ID rules, manifest format, validator, adapter interface. Generic only — no real names, no internal mappings, fictional examples.
-- **Domain** (each repo): an `ontology/` directory extending the core, never redefining it.
-- **Runtime** (your platform): hosting, query, inference, actions. Git is the source of truth; a publish adapter syncs one way from repos to the platform, and platform feedback returns as issues/PRs.
+- **核心**（本仓库）：12 个共享实体、编号规则、清单格式、校验器、适配器接口。只放通用内容：没有真实名称，没有内部映射，示例全部虚构。
+- **领域**（每个仓库）：用一个 `ontology/` 目录扩展核心，但不重新定义核心。
+- **运行时**（你的平台）：负责托管、查询、推理和动作。Git 是唯一事实来源；发布适配器把仓库内容单向同步到平台，平台上的反馈以 issue 或 PR 的形式回到仓库。
 
-## Core entities
+## 核心实体
 
-`Person`, `Organization`, `Project`, `Task`, `Document`, `Meeting`, `Decision`, `Contract`, `Agent`, `Capability`, `Evidence`, `Permission`
+| 实体 | 中文 | 实体 | 中文 |
+|---|---|---|---|
+| `Person` | 人员 | `Decision` | 决策 |
+| `Organization` | 组织 | `Contract` | 合同 |
+| `Project` | 项目 | `Agent` | 智能体 |
+| `Task` | 任务 | `Capability` | 能力 |
+| `Document` | 文档 | `Evidence` | 证据 |
+| `Meeting` | 会议 | `Permission` | 权限 |
 
-Every fact carries four things: **evidence, time, version, permission (data_scope)**. A claim without evidence is not a fact and does not enter the ontology.
+每条事实都带四样东西：**证据、时间、版本、权限（`data_scope`）**。没有证据的说法不算事实，不进入本体。
 
-## Layout
+## 目录
 
 ```text
-core/core.json          # core entities, relations, fact envelope
-spec/manifest.md        # per-repo ontology/ directory format
-spec/ids.md             # stable IDs and identity resolution
-spec/identity.md        # identity registry format and rules
-spec/capabilities.md    # capability contracts (typed inputs/outputs)
-spec/governance.md      # three gates: entry, cross-examination, acceptance
-spec/versioning.md      # version numbers, releases and upgrading
-spec/adapter.md         # platform publish adapter interface
-spec/enterprise-deployment.md  # intranet overlay: the company dictionary
-tools/validate.py       # stdlib-only validator (no dependencies)
-tools/cross_examine.py  # gate-2 cross-examination over source data
-tools/identity.py       # identity registry: check, resolve, export
-tools/accept.py         # gate-3 acceptance: runs the probe questions
-examples/               # fictional worked examples
-tests/                  # validator tests
+core/core.json          # 核心实体、关系、事实必带字段
+spec/manifest.md        # 各仓库 ontology/ 目录的格式
+spec/ids.md             # 稳定编号与身份归一
+spec/identity.md        # 身份注册表的格式与规则
+spec/capabilities.md    # 能力契约（输入输出带类型）
+spec/governance.md      # 三道门：入口、质证、验收
+spec/versioning.md      # 版本号、发布与升级
+spec/adapter.md         # 平台发布适配器接口
+spec/enterprise-deployment.md  # 内网私有层：企业词典
+tools/validate.py       # 校验器，只用标准库，无需安装依赖
+tools/cross_examine.py  # 第二道门：对源数据做质证
+tools/identity.py       # 身份注册表：检查、查询、导出
+tools/accept.py         # 第三道门：运行验收问题
+examples/               # 虚构的完整示例
+tests/                  # 工具的测试
 ```
 
-## Quick start
+`spec/` 下的规范目前是英文。
+
+## 快速开始
+
+把 `<数据目录>` 和 `<本体目录>` 换成你自己的路径：
 
 ```bash
 python3 tools/validate.py examples/fictional-meeting/ontology
-python3 tools/cross_examine.py <data-dir> --ontology <ontology-dir>
-python3 tools/accept.py <data-dir> --ontology <ontology-dir>
+python3 tools/cross_examine.py <数据目录> --ontology <本体目录>
+python3 tools/accept.py <数据目录> --ontology <本体目录>
 python3 tools/identity.py check examples/fictional-identity/identity.json
 python3 -m unittest discover -s tests
 ```
 
-## Governance in one line
+## 治理原则
 
-Agents may draft; deterministic rules and humans adjudicate normalization, unit conversion, and conflicts. **Silent errors are zero-tolerance**: wrong-and-flagged may warn, wrong-and-unflagged always blocks. See `spec/governance.md`.
+智能体可以起草；归一、单位换算和冲突由确定性规则和人来裁定。**对静默错误零容忍**：错了但已标出的，可以只告警；错了却没标出的，一律拦截。详见 [`spec/governance.md`](spec/governance.md)。
 
-## License
+## 许可证
 
 MIT
