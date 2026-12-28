@@ -40,6 +40,7 @@ NUMERIC_RE = re.compile(
     r"\s*([%％‰]|[十百千万亿]*[元块]?|[A-Za-z]{1,3})")
 # The last word of a column name says what the column is: 合同状态, order_status.
 STATUS_NAMES = ("状态", "等级", "级别", "优先级")
+REFERENCE_NAMES = ("id", "no", "编号")  # they point at records, and repeat
 AMOUNT_NAMES = ("金额", "价款", "单价", "总价", "amount", "amt", "price")
 CURRENCY_NAMES = ("币种", "币别", "货币", "currency")
 MONEY_RE = re.compile(r"[¥￥$€£]|[百千万亿元块]$")
@@ -83,6 +84,14 @@ def is_total(row):
     cells = [v.strip() for v in row.values()]
     first = next((v for v in cells if v), "")
     return "" in cells and TOTAL_RE.fullmatch(first) is not None
+
+
+def looks_coded(values):
+    """Whether text values may be codes: at most five, each used twice on
+    average. A table of fewer than six rows says too little. Dates repeat too."""
+    distinct = set(values)
+    return (len(values) >= 6 and len(distinct) <= 5 and len(values) >= 2 * len(distinct)
+            and not all(cx.parse_date(v)[1] for v in distinct))
 
 
 class EntryCheck:
@@ -259,7 +268,7 @@ class EntryCheck:
                      f"{fn}: {len(totals)} row(s) are totals, not records, rows {totals[:5]}; "
                      "remove them from the export", file=fn, count=len(totals))
         self.check_currency(fn, columns, rows)
-        undeclared, numeric_text = [], []
+        undeclared, numeric_text, few_values = [], [], {}
         for col in rows[0]:
             values = [r[col].strip() for r in rows if r[col].strip()]
             numeric = [v for v in values if NUMERIC_RE.fullmatch(v)]
@@ -282,8 +291,12 @@ class EntryCheck:
                                  f"{fn}.{col}: declared as text, but {len(money)}/{len(values)} "
                                  f"value(s) look like amounts {cx.samples(money)}",
                                  file=fn, column=col, count=len(money))
-                    elif values and len(numeric) == len(values):
-                        numeric_text.append(col)
+                    else:
+                        if values and len(numeric) == len(values):
+                            numeric_text.append(col)
+                        if looks_coded(values) and not is_text(col_spec.get("notes")) \
+                                and not named_like(col, REFERENCE_NAMES):
+                            few_values[col] = cx.samples(values)
                 self.check_values(fn, col, col_spec, values)
             elif numeric:
                 self.add("undeclared_number", "block",
@@ -295,6 +308,11 @@ class EntryCheck:
         if undeclared:
             self.add("undeclared_column", "warn",
                      f"{fn}: nothing says what {undeclared} hold", file=fn, columns=undeclared)
+        if few_values:
+            self.add("possible_codes", "warn",
+                     f"{fn}: declared as text, but a few values repeat: {few_values}; if they "
+                     "are codes, declare an enum or code_table, otherwise say in notes what "
+                     "they are", file=fn, columns=list(few_values))
         if numeric_text:
             self.add("number_as_text", "info",
                      f"{fn}: {numeric_text} hold only numbers but are declared as text, so no "

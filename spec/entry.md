@@ -60,7 +60,7 @@ The report has the same form as gate 2. Exit code 1 means that something blocks.
 | a status-like column without `enum` or `code_table`, even if it has a `type` (a boolean or a number with a unit is fine); a code that neither explains | a document that is not in effect yet |
 | values that do not fit the declared type; a declared column that is absent | documents that disagree and whose dates do not settle it |
 | an amount column declared as text although it holds numbers | amounts such as `35.5万` in any other column declared as text |
-| a currency column that differs from the unit of an amount in the same table | |
+| a currency column that differs from the unit of an amount in the same table | a column declared as text that holds at most five values, used again and again, unless its name ends in `id`, `no` or `编号`: they may be codes. An `enum`, a `code_table` or `notes` on the column settles it |
 | a total row (`合计`, `Total`) among the records | |
 | no `effective_from` | |
 

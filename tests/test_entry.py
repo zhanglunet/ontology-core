@@ -202,6 +202,35 @@ class EntryTest(unittest.TestCase):
                 self.assertEqual(self.found("warn"), ["amount_as_text"] * warns)
                 del self.orders["columns"][col]
 
+    def test_text_with_few_repeated_values_may_be_codes(self):
+        for cells, warns in (("pass pass fail pass fail pass", 1), ("1 2 1 2 1 2", 1),
+                             ("pass pass pass pass pass pass", 1), ("a b c a b c", 1),
+                             ("pass fail pass fail pass", 0), ("a b c d e f", 0),
+                             ("a b c d a b", 0), ("a b c d e f a b c d e f", 0),
+                             (" ".join(["2026-01-01", "2026-01-02"] * 3), 0)):
+            with self.subTest(cells):
+                cells = cells.split()
+                self.files["orders.csv"] = "no,amount,status,outcome\n" + "".join(
+                    f"SO{n},{n},open,{c}\n" for n, c in enumerate(cells))
+                self.orders["rows"] = len(cells)
+                self.orders["columns"]["outcome"] = {"type": "string"}
+                self.assertEqual(self.run_gate(), [])
+                self.assertEqual(self.found("warn"), ["possible_codes"] * warns)
+                for explained in ({"type": "string", "notes": "free text"},
+                                  {"enum": sorted(set(cells))}):
+                    self.orders["columns"]["outcome"] = explained
+                    self.assertEqual(self.run_gate(), [])
+                    self.assertEqual(self.found("warn"), [])
+
+    def test_references_may_repeat(self):
+        self.files["orders.csv"] = "no,amount,status,manager_id,客户编号\n" + "".join(
+            f"SO{n},{n},open,E1,C1\n" for n in range(6))
+        self.orders["rows"] = 6
+        self.orders["columns"].update({"manager_id": {"type": "string"},
+                                       "客户编号": {"type": "string"}})
+        self.assertEqual(self.run_gate(), [])
+        self.assertEqual(self.found("warn"), [])
+
     def test_type_is_checked_next_to_an_enum(self):
         self.files["orders.csv"] = "no,amount,status\nSO1,oops,1\nSO2,x,open\n"
         self.orders["columns"]["amount"] = {"type": "integer", "unit": "元", "enum": ["oops", 5],
@@ -275,7 +304,8 @@ class EntryTest(unittest.TestCase):
         # Two ticket states that no document explains.
         self.assertEqual([(f["check"], f["column"], f["count"]) for f in blocks],
                          [("unexplained_code", "state", 30)])
-        self.assertEqual(self.found("warn"), ["legacy_code", "legacy_code"])
+        self.assertEqual(self.found("warn"), ["legacy_code", "legacy_code"]
+                         + ["possible_codes"] * 3)
         self.assertEqual(self.found("info"), ["policy_by_date", "policy_by_date"])
 
     def cli(self, *args):
