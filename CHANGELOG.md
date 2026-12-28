@@ -2,6 +2,16 @@
 
 Version numbers are explained in `spec/versioning.md`.
 
+## Unreleased
+
+### Checks that can now fail or warn
+
+- Gate 1 blocks a column declared as a date if none of its values can be read as one, and warns (`date_as_text`) about a date column declared as text without `notes`.
+
+### Fixed
+
+- Gate 1 no longer warns about empty columns without a name, or asks for the codes of columns that name a party, such as `甲方签约主体`.
+
 ## 0.3.0 - 2026-12-28
 
 Adds the first of the gates in `spec/governance.md` as a tool. The core definitions are unchanged.

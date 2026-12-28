@@ -41,6 +41,8 @@ NUMERIC_RE = re.compile(
 # The last word of a column name says what the column is: 合同状态, order_status.
 STATUS_NAMES = ("状态", "等级", "级别", "优先级")
 REFERENCE_NAMES = ("id", "no", "编号")  # they point at records, and repeat
+PARTY_NAMES = ("名称", "姓名", "主体", "name")  # one party may appear in every row
+DATE_NAMES = ("日期", "date")
 AMOUNT_NAMES = ("金额", "价款", "单价", "总价", "amount", "amt", "price")
 CURRENCY_NAMES = ("币种", "币别", "货币", "currency")
 MONEY_RE = re.compile(r"[¥￥$€£]|[百千万亿元块]$")
@@ -294,8 +296,16 @@ class EntryCheck:
                     else:
                         if values and len(numeric) == len(values):
                             numeric_text.append(col)
-                        if looks_coded(values) and not is_text(col_spec.get("notes")) \
-                                and not named_like(col, REFERENCE_NAMES):
+                        if values and named_like(col, DATE_NAMES) \
+                                and not is_text(col_spec.get("notes")):
+                            readable = sum(bool(cx.parse_date(v)[1]) for v in values)
+                            self.add("date_as_text", "warn",
+                                     f"{fn}.{col}: declared as text, {readable}/{len(values)} "
+                                     "value(s) are plain dates; declare type date, or say in "
+                                     "notes what else the column holds",
+                                     file=fn, column=col, count=len(values) - readable)
+                        elif looks_coded(values) and not is_text(col_spec.get("notes")) \
+                                and not named_like(col, REFERENCE_NAMES + PARTY_NAMES):
                             few_values[col] = cx.samples(values)
                 self.check_values(fn, col, col_spec, values)
             elif numeric:
@@ -303,7 +313,7 @@ class EntryCheck:
                          f"{fn}.{col}: {len(numeric)}/{len(values)} value(s) look like numbers "
                          f"{cx.samples(numeric)}; declare type and unit, or type string if "
                          "they are not amounts", file=fn, column=col, count=len(numeric))
-            else:
+            elif col.strip() or values:  # else an empty margin of the sheet
                 undeclared.append(col)
         if undeclared:
             self.add("undeclared_column", "warn",
@@ -390,9 +400,11 @@ class EntryCheck:
         if kind in validate.DATE_TYPES:
             bad = [v for v in values if not cx.parse_date(v)[1]]
             if bad:
-                self.add("unparseable_date", "warn",
-                         f"{fn}.{col}: {len(bad)} value(s) not readable as a date "
-                         f"{cx.samples(bad)}", count=len(bad), **where)
+                # Some odd cells are for gate 2; if no cell fits, the declaration is wrong.
+                self.add("unparseable_date", "block" if len(bad) == len(values) else "warn",
+                         f"{fn}.{col}: {len(bad)}/{len(values)} value(s) not readable as a date "
+                         f"{cx.samples(bad)}; dates mixed with other text need a column of "
+                         "their own", count=len(bad), **where)
         elif kind in ("integer", "number", "boolean"):
             bad = [v for v in values if not cx.DeclaredChecks.has_type(v, kind)]
             if bad:

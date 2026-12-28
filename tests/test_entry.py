@@ -239,6 +239,40 @@ class EntryTest(unittest.TestCase):
         self.assertEqual(self.run_gate(), [])
         self.assertEqual(self.found("warn"), [])
 
+    def test_a_date_column_without_any_plain_date_blocks(self):
+        for cells, blocks, warns in (
+                (("2025-01-03", "2025/1/4"), [], []),
+                (("2025-01-03", "2025-01-04 续签"), [], ["unparseable_date"]),
+                (("2025-01-03 签，2025-02-01 续", "见附件"), ["unparseable_date"], []),
+                (("", ""), [], [])):
+            with self.subTest(cells):
+                self.files["orders.csv"] = ("no,amount,status,签约日期\n"
+                                            f"SO1,1,open,{cells[0]}\nSO2,2,open,{cells[1]}\n")
+                self.orders["columns"]["签约日期"] = {"type": "date"}
+                self.assertEqual(self.run_gate(), blocks)
+                self.assertEqual(self.found("warn"), warns)
+
+    def test_a_date_column_declared_as_text_is_reported(self):
+        self.files["orders.csv"] = ("no,amount,status,签约日期\nSO1,1,open,2025-01-03\n"
+                                    "SO2,2,open,2025-01-04 续签\n")
+        for spec, warns in (({"type": "string"}, ["date_as_text"]),
+                            ({"type": "string", "notes": "签约和续签的说明"}, [])):
+            with self.subTest(spec):
+                self.orders["columns"]["签约日期"] = spec
+                self.assertEqual(self.run_gate(), [])
+                self.assertEqual(self.found("warn"), warns)
+
+    def test_empty_margin_and_repeated_party_are_not_reported(self):
+        self.files["orders.csv"] = ",no,amount,status,甲方签约主体\n" + "".join(
+            f",SO{n},{n},open,虚构公司\n" for n in range(6))
+        self.orders["rows"] = 6
+        self.orders["columns"]["甲方签约主体"] = {"type": "string"}
+        self.assertEqual(self.run_gate(), [])
+        self.assertEqual(self.found("warn"), [])
+        self.files["orders.csv"] = self.files["orders.csv"].replace("\n,SO1", "\nx,SO1")
+        self.assertEqual(self.run_gate(), [])
+        self.assertEqual(self.found("warn"), ["undeclared_column"])
+
     def test_type_is_checked_next_to_an_enum(self):
         self.files["orders.csv"] = "no,amount,status\nSO1,oops,1\nSO2,x,open\n"
         self.orders["columns"]["amount"] = {"type": "integer", "unit": "元", "enum": ["oops", 5],
