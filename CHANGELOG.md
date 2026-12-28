@@ -4,7 +4,9 @@ Version numbers are explained in `spec/versioning.md`.
 
 ## Unreleased
 
-Nothing yet.
+### Added
+
+- `tools/entry.py`, the entry gate (gate 1): checks source files against an inventory before anything is drafted (`spec/entry.md`). Nothing changes for repositories that do not run it.
 
 ## 0.2.0 - 2026-12-26
 

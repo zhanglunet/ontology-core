@@ -9,6 +9,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python3 tools/validate.py examples/fictional-meeting/ontology
+      - run: python3 tools/entry.py examples/fictional-entry/data --inventory examples/fictional-entry/sources.json
       - run: python3 tools/accept.py examples/fictional-meeting/data --ontology examples/fictional-meeting/ontology
       - run: python3 tools/identity.py check examples/fictional-identity/identity.json
       - run: python3 -m unittest discover -s tests -v

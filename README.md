@@ -34,10 +34,12 @@ spec/ids.md             # 稳定编号与身份归一
 spec/identity.md        # 身份注册表的格式与规则
 spec/capabilities.md    # 能力契约（输入输出带类型）
 spec/governance.md      # 三道门：入口、质证、验收
+spec/entry.md           # 来源清单的格式与入口检查
 spec/versioning.md      # 版本号、发布与升级
 spec/adapter.md         # 平台发布适配器接口
 spec/enterprise-deployment.md  # 内网私有层：企业词典
 tools/validate.py       # 校验器，只用标准库，无需安装依赖
+tools/entry.py          # 第一道门：起草之前检查来源资料
 tools/cross_examine.py  # 第二道门：对源数据做质证
 tools/identity.py       # 身份注册表：检查、查询、导出
 tools/accept.py         # 第三道门：运行验收问题
@@ -53,11 +55,23 @@ tests/                  # 工具的测试
 
 ```bash
 python3 tools/validate.py examples/fictional-meeting/ontology
+python3 tools/entry.py examples/fictional-entry/data --inventory examples/fictional-entry/sources.json
 python3 tools/cross_examine.py <数据目录> --ontology <本体目录>
 python3 tools/accept.py <数据目录> --ontology <本体目录>
 python3 tools/identity.py check examples/fictional-identity/identity.json
 python3 -m unittest discover -s tests
 ```
+
+## 起草之前：入口检查
+
+先把要用的表格和文档导出到一个目录，再写一份来源清单 `sources.json`，放在这个目录外面。清单要写明：
+
+- 每个文件从哪里来、谁能看；
+- 表格有多少行，数字列用什么单位，状态码各是什么意思；
+- 文档从哪天起生效；
+- 已知的别名，以及哪些资料这次没有拿到。
+
+`tools/entry.py` 拿清单逐项核对文件。缺文件、读不了、行数对不上、数字没写单位、状态码没人解释、文档没有生效日期，都会拦截。它能证明文件都读得出来，不能证明起草的人或智能体真的读完了。可以照着 [`examples/fictional-entry/`](examples/fictional-entry/) 写第一份清单，格式详见 [`spec/entry.md`](spec/entry.md)。
 
 ## 治理原则
 

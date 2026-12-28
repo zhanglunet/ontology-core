@@ -1,0 +1,38 @@
+{
+  "data_scopes": {
+    "company": "全体员工可见",
+    "sales": "仅销售部可见"
+  },
+  "sources": {
+    "orders.csv": {
+      "origin": "虚构订单系统，2026-06-01 导出",
+      "data_scope": "sales",
+      "rows": 3,
+      "columns": {
+        "order_no": {"type": "string", "unique": true},
+        "customer": {"type": "string"},
+        "amount": {"type": "number", "unit": "元"},
+        "status": {"enum": ["待付款", "已付款", "已交付"], "code_table": "order_status"},
+        "signed_on": {"type": "date"}
+      }
+    },
+    "售后政策-2025.md": {
+      "origin": "虚构制度库",
+      "data_scope": "company",
+      "effective_from": "2025-01-01"
+    },
+    "售后政策-2026.md": {
+      "origin": "虚构制度库",
+      "data_scope": "company",
+      "effective_from": "2026-01-01"
+    }
+  },
+  "not_included": {
+    "2024 年以前的订单": "旧系统已停用，没有导出"
+  },
+  "aliases": {"虚构客户一": "虚构客户01"},
+  "code_tables": {
+    "order_status": {"1": "待付款", "2": "已付款", "3": "已交付"}
+  },
+  "notes": "全部为虚构数据。"
+}

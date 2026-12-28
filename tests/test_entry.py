@@ -1,0 +1,228 @@
+import copy
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from datetime import date
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+import entry
+from test_validate import CORE, ROOT
+
+EXAMPLE = os.path.join(ROOT, "examples", "fictional-entry")
+FIXTURES = os.path.join(ROOT, "tests", "fixtures")
+TODAY = date(2026, 12, 24)
+FILES = {
+    "orders.csv": "no,amount,status\nSO1,100,open\nSO2,200,1\n",
+    "old.md": "A 级客户 2 小时内响应。\n",
+    "new.md": "A 级客户 4 小时内响应。\n",
+}
+INVENTORY = {
+    "data_scopes": {"company": "everyone in the company"},
+    "sources": {
+        "orders.csv": {
+            "origin": "order system", "data_scope": "company", "rows": 2,
+            "columns": {"no": {"type": "string"}, "amount": {"type": "number", "unit": "元"},
+                        "status": {"enum": ["open", "closed"], "code_table": "status"}}},
+        "old.md": {"origin": "policies", "data_scope": "company", "effective_from": "2025-01-01"},
+        "new.md": {"origin": "policies", "data_scope": "company", "effective_from": "2026-01-01"},
+    },
+    "aliases": {}, "code_tables": {"status": {"1": "open"}},
+}
+
+
+class EntryTest(unittest.TestCase):
+    def setUp(self):
+        self.files = dict(FILES)
+        self.inventory = copy.deepcopy(INVENTORY)
+        self.sources = self.inventory["sources"]
+        self.orders = self.sources["orders.csv"]
+
+    def run_gate(self):
+        with tempfile.TemporaryDirectory() as data:
+            for name, content in self.files.items():
+                with open(os.path.join(data, name), "wb") as f:
+                    f.write(content if isinstance(content, bytes) else content.encode())
+            self.findings, self.coverage = entry.check_entry(data, self.inventory, TODAY, CORE)
+        return self.found("block")
+
+    def found(self, severity):
+        return sorted(f["check"] for f in self.findings if f["severity"] == severity)
+
+    def test_complete_material_passes(self):
+        self.assertEqual(self.run_gate(), [])
+        self.assertEqual(self.found("warn"), ["legacy_code"])
+        self.assertEqual(self.coverage["read"], "3/3")
+        self.assertEqual(self.coverage["files"]["orders.csv"]["rows"], 2)
+
+    def test_inventory_and_directory_must_agree(self):
+        self.files["extra.md"] = "text"
+        del self.files["old.md"]
+        self.assertEqual(self.run_gate(), ["missing_source", "unlisted_source"])
+        self.assertEqual(self.coverage["read"], "3/4")
+
+    def test_unreadable_files_block(self):
+        self.files["orders.csv"] = "no,状态\nSO1,已付款\n".encode("gbk")
+        self.files["scan.pdf"] = b"%PDF"
+        self.sources["scan.pdf"] = {**self.sources["old.md"]}
+        self.assertEqual(self.run_gate(), ["unread_file", "unread_file"])
+        self.assertEqual(self.coverage["read"], "2/4")
+
+    def test_empty_document_blocks(self):
+        self.files["old.md"] = " \n"
+        self.assertEqual(self.run_gate(), ["empty_document"])
+
+    def test_nothing_to_read_blocks(self):
+        self.files, self.inventory["sources"] = {}, {}
+        self.assertEqual(self.run_gate(), ["nothing_examined"])
+
+    def test_hidden_files_are_reported(self):
+        self.files[".secret.md"] = "text"
+        self.assertEqual(self.run_gate(), [])
+        self.assertIn("hidden_file", self.found("warn"))
+
+    def test_row_count(self):
+        self.orders["rows"] = 3
+        self.assertEqual(self.run_gate(), ["row_count_mismatch"])
+        self.orders["rows"] = True
+        self.assertEqual(self.run_gate(), ["invalid_inventory"])
+        del self.orders["rows"]
+        self.assertEqual(self.run_gate(), [])
+        self.assertIn("row_count_unverified", self.found("warn"))
+
+    def test_origin_and_scope(self):
+        del self.orders["origin"]
+        del self.orders["data_scope"]
+        self.sources["old.md"]["data_scope"] = "compnay"
+        self.assertEqual(self.run_gate(),
+                         ["missing_data_scope", "missing_data_scope", "missing_origin"])
+
+    def test_effective_date(self):
+        for bad in (None, "", "2026", "01/02/2026", "2026-02-30", 20260101):
+            with self.subTest(bad):
+                self.sources["old.md"]["effective_from"] = bad
+                self.assertEqual(self.run_gate(), ["missing_effective_date"])
+
+    def test_policy_conflict_is_settled_by_date(self):
+        self.run_gate()
+        info = [f for f in self.findings if f["check"] == "policy_by_date"]
+        self.assertEqual([f["value"] for f in info], ["4"])
+        # A future document does not win yet.
+        self.sources["new.md"]["effective_from"] = "2027-01-01"
+        self.assertEqual(self.run_gate(), [])
+        self.assertIn("not_yet_effective", self.found("warn"))
+        info = [f for f in self.findings if f["check"] == "policy_by_date"]
+        self.assertEqual([f["value"] for f in info], ["2"])
+        self.sources["new.md"]["effective_from"] = "2025-01-01"
+        self.assertEqual(self.run_gate(), [])
+        self.assertIn("policy_undecided", self.found("warn"))
+
+    def test_numbers_need_a_unit(self):
+        self.orders["columns"]["amount"] = {"type": "number"}
+        self.assertEqual(self.run_gate(), ["invalid_inventory"])
+        for cell in ("100", "3.5万", "¥1200", "-¥5", "15%", "5 kg", "8万元"):
+            with self.subTest(cell):
+                self.files["orders.csv"] = f"no,amount,status\nSO1,{cell},open\nSO2,,open\n"
+                self.orders["columns"].pop("amount", None)
+                self.assertEqual(self.run_gate(), ["undeclared_number"])
+
+    def test_text_columns(self):
+        self.files["orders.csv"] = "no,amount,status,note,phone\nSO1,1,open,hi,555\nSO2,2,open,,666\n"
+        self.orders["columns"]["phone"] = {"type": "string"}
+        self.assertEqual(self.run_gate(), [])
+        self.assertIn("undeclared_column", self.found("warn"))
+        self.assertIn("number_as_text", self.found("info"))
+
+    def test_values_must_fit_the_declaration(self):
+        self.files["orders.csv"] = "no,amount,status\nSO1,3.5万,open\nSO2,200,lost\n"
+        self.assertEqual(self.run_gate(), ["invalid_value", "unexplained_code"])
+        self.orders["columns"]["gone"] = {"type": "date"}
+        self.assertIn("missing_column", self.run_gate())
+
+    def test_status_columns_need_codes(self):
+        self.orders["columns"].pop("status")
+        self.assertEqual(self.run_gate(), ["undeclared_codes"])
+
+    def test_code_tables(self):
+        self.inventory["code_tables"]["status"]["2"] = "lost"  # not in the enum
+        self.assertEqual(self.run_gate(), ["invalid_inventory"])
+        self.inventory["code_tables"]["status"] = {"1": "open", "closed": "open"}
+        self.assertEqual(self.run_gate(), ["invalid_inventory"])
+        self.orders["columns"]["status"] = {"code_table": "nope"}
+        self.assertEqual(self.run_gate(), ["invalid_inventory"])
+        # Without an enum, the table's targets are the current values.
+        self.inventory["code_tables"]["status"] = {"1": "open"}
+        self.orders["columns"]["status"] = {"code_table": "status"}
+        self.assertEqual(self.run_gate(), [])
+
+    def test_top_level_keys_are_required(self):
+        for key in ("data_scopes", "aliases", "code_tables"):
+            with self.subTest(key):
+                self.setUp()
+                del self.inventory[key]
+                self.assertIn("invalid_inventory", self.run_gate())
+
+    def test_malformed_inventory_blocks_without_crashing(self):
+        for changes in ({"extra": 1}, {"aliases": []}, {"data_scopes": ["company"]},
+                        {"sources": []}, {"sources": {"orders.csv": "x"}}, {"code_tables": []},
+                        {"not_included": {"x": ""}}, {"not_included": ["x"]},
+                        {"code_tables": {"status": {"1": ["open"]}}}):
+            with self.subTest(changes):
+                self.setUp()
+                self.inventory.update(changes)
+                self.assertIn("invalid_inventory", self.run_gate())
+        for columns in ([], {"no": "string"}, {"no": {"type": ["x"]}}, {"no": {"enum": "x"}},
+                        {"no": {"code_table": ["x"]}}, {"no": {"typo": 1}}):
+            with self.subTest(columns):
+                self.setUp()
+                self.orders["columns"] = columns
+                self.assertIn("invalid_inventory", self.run_gate())
+
+    def test_known_gaps_are_reported(self):
+        self.inventory["not_included"] = {"orders before 2024": "system switched off"}
+        self.assertEqual(self.run_gate(), [])
+        self.assertIn("not_included", self.found("warn"))
+
+    def fixture(self, name):
+        with open(os.path.join(FIXTURES, "entry", name + ".json"), encoding="utf-8") as f:
+            inventory = json.load(f)
+        self.findings, _ = entry.check_entry(
+            os.path.join(FIXTURES, "cross_examine", name), inventory, TODAY, CORE)
+
+    def test_clean_sample_has_no_findings(self):
+        self.fixture("clean")
+        self.assertEqual(self.findings, [])
+
+    def test_dirty_sample(self):
+        self.fixture("dirty")
+        blocks = [f for f in self.findings if f["severity"] == "block"]
+        # Two ticket states that no document explains.
+        self.assertEqual([(f["check"], f["column"], f["count"]) for f in blocks],
+                         [("unexplained_code", "state", 30)])
+        self.assertEqual(self.found("warn"), ["legacy_code", "legacy_code"])
+        self.assertEqual(self.found("info"), ["policy_by_date", "policy_by_date"])
+
+    def cli(self, *args):
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(io.StringIO()):
+            try:
+                code = entry.main(["entry.py", *args])
+            except SystemExit as e:
+                code = e.code
+        return code, out.getvalue()
+
+    def test_command_line(self):
+        data, inventory = os.path.join(EXAMPLE, "data"), os.path.join(EXAMPLE, "sources.json")
+        code, out = self.cli(data, "--inventory", inventory)
+        self.assertEqual((code, json.loads(out)["summary"]["block"]), (0, 0))
+        dirty = os.path.join(FIXTURES, "cross_examine", "dirty")
+        self.assertEqual(self.cli(dirty, "--inventory", inventory)[0], 1)
+        self.assertEqual(self.cli(EXAMPLE, "--inventory", inventory)[0], 2)  # inside the data
+        self.assertEqual(self.cli(data, "--inventory", inventory + "x")[0], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
