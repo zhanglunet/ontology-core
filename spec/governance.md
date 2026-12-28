@@ -6,10 +6,12 @@ Red line: **silent errors are zero-tolerance.** Wrong-and-flagged may warn; wron
 
 ## Gate 1 — Entry (before drafting)
 
-- Source inventory complete; document read rate 100% (a partially read corpus must not pass).
+`tools/entry.py` runs these checks over the source files and their inventory (see `entry.md`).
+
+- Source inventory complete; document read rate 100% (a partially read corpus must not pass). The tool shows that every file can be read in full, not that whoever drafts did read it.
 - Units declared per numeric field; code tables and alias seeds provided up front.
 - Document effective-date metadata present, so policy conflicts can be adjudicated by date.
-- `data_scope` registered; permissions never widen downstream.
+- `data_scope` registered; permissions never widen downstream. The tool checks the registration only; that nothing widens is for review.
 
 ## Gate 2 — Cross-examination (deterministic programs, before load)
 

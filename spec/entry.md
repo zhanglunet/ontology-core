@@ -1,0 +1,68 @@
+# Source inventory and entry gate
+
+Gate 1 runs before anything is drafted. It asks whether the source material is complete and explained; whether the data in it is right is for gate 2.
+
+```bash
+python3 tools/entry.py <data-dir> --inventory <sources.json>
+```
+
+`<data-dir>` is the flat directory that gate 2 reads later: tables as CSV, JSON or JSONL, documents as Markdown, all in UTF-8. Convert other formats first and name the original in `origin`. The inventory stays outside that directory. For real sources it belongs in a private overlay.
+
+## sources.json
+
+```json
+{
+  "data_scopes": {"company": "visible to all employees"},
+  "sources": {
+    "orders.csv": {
+      "origin": "order system, exported 2026-06-01",
+      "data_scope": "company",
+      "rows": 3,
+      "columns": {
+        "order_no": {"type": "string", "unique": true},
+        "amount": {"type": "number", "unit": "元"},
+        "status": {"enum": ["open", "paid"], "code_table": "order_status"}
+      }
+    },
+    "refund-policy.md": {
+      "origin": "policy library",
+      "data_scope": "company",
+      "effective_from": "2026-01-01"
+    }
+  },
+  "not_included": {"orders before 2024": "the old system is switched off"},
+  "aliases": {"Old Name Ltd": "New Name Ltd"},
+  "code_tables": {"order_status": {"1": "open", "2": "paid"}}
+}
+```
+
+- `data_scopes`: every scope in use, with who may see it. A source may only name one of these.
+- `sources`: one entry per file, by file name.
+  - `origin`: the system or person it comes from.
+  - `rows` (tables): the count at the source, not in the export. It is what reveals a truncated export. Without it the gate warns.
+  - `columns` (tables): what each column holds, with the attribute keys of `model.json` (see `manifest.md`), so that a declaration can be carried over. `code_table` names a table below for legacy codes; without an `enum`, the values it leads to are the current ones.
+  - `effective_from` (documents): the day from which the document applies, as `YYYY-MM-DD`.
+- `not_included` (optional): sources known to exist but not provided, with the reason.
+- `aliases`, `code_tables`: the seeds of `aliases.json`, in its format. Write `{}` if there are none; left out, nobody can tell whether they were forgotten.
+- `notes`: allowed at the top level and in each source.
+
+## Findings
+
+The report has the same form as gate 2. Exit code 1 means that something blocks.
+
+| Blocks | Warns |
+|---|---|
+| a file that is not listed, or listed but absent | known gaps in `not_included`; hidden files |
+| a file that cannot be read in full, or a document without text | a table without rows, or without `rows` |
+| a row count that differs from `rows` | legacy codes that must be translated before gate 2 |
+| no `origin`; a `data_scope` that is missing or not registered | a column that nothing describes |
+| a column with numbers and no declaration; a number without `unit` | a declared date that cannot be read |
+| a status-like column without `enum` or `code_table`, even if it has a `type` (a boolean or a number with a unit is fine); a code that neither explains | a document that is not in effect yet |
+| values that do not fit the declared type; a declared column that is absent | documents that disagree and whose dates do not settle it |
+| no `effective_from` | |
+
+Where documents disagree on a policy figure that gate 2 recognizes, `policy_by_date` names the value in effect. `number_as_text` lists columns that hold only numbers but are declared as text.
+
+`unique` and `future` are accepted but not checked here; gate 2 does that once they are in `model.json`.
+
+`coverage.files` gives the SHA-256 and row count of every file read. Keep the report with the draft: it says which snapshot the draft is based on.

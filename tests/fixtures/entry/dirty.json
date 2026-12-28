@@ -1,0 +1,207 @@
+{
+  "data_scopes": {
+    "company": "全体员工可见"
+  },
+  "sources": {
+    "cust_export.csv": {
+      "origin": "虚构业务系统导出",
+      "data_scope": "company",
+      "rows": 46,
+      "columns": {
+        "cust_code": {
+          "type": "string"
+        },
+        "cust_nm": {
+          "type": "string"
+        },
+        "industry": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "lvl": {
+          "enum": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "signed": {
+          "type": "date"
+        },
+        "owner": {
+          "type": "string"
+        }
+      }
+    },
+    "staff_v2.csv": {
+      "origin": "虚构业务系统导出",
+      "data_scope": "company",
+      "rows": 14,
+      "columns": {
+        "emp_no": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "dept": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "reports_to": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        }
+      }
+    },
+    "prod_list.csv": {
+      "origin": "虚构业务系统导出",
+      "data_scope": "company",
+      "rows": 10,
+      "columns": {
+        "sku": {
+          "type": "string"
+        },
+        "prod_nm": {
+          "type": "string"
+        },
+        "cat": {
+          "type": "string"
+        },
+        "price": {
+          "type": "number",
+          "unit": "元"
+        },
+        "state": {
+          "enum": [
+            "在售",
+            "已下架"
+          ]
+        },
+        "off_date": {
+          "type": "date"
+        }
+      }
+    },
+    "sales_2026.csv": {
+      "origin": "虚构业务系统导出",
+      "data_scope": "company",
+      "rows": 96,
+      "columns": {
+        "order_no": {
+          "type": "string"
+        },
+        "buyer": {
+          "type": "string"
+        },
+        "item": {
+          "type": "string"
+        },
+        "sales": {
+          "type": "string"
+        },
+        "qty": {
+          "type": "integer",
+          "unit": "none"
+        },
+        "amt": {
+          "type": "number",
+          "unit": "元"
+        },
+        "dt": {
+          "type": "date"
+        },
+        "status": {
+          "enum": [
+            "待付款",
+            "已付款",
+            "已交付",
+            "已取消"
+          ],
+          "code_table": "order_status"
+        }
+      }
+    },
+    "support_cases.csv": {
+      "origin": "虚构业务系统导出",
+      "data_scope": "company",
+      "rows": 73,
+      "columns": {
+        "case_no": {
+          "type": "string"
+        },
+        "cust": {
+          "type": "string"
+        },
+        "ref_order": {
+          "type": "string"
+        },
+        "assignee": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "prio": {
+          "enum": [
+            "P1",
+            "P2",
+            "P3"
+          ],
+          "code_table": "priority"
+        },
+        "state": {
+          "enum": [
+            "待处理",
+            "处理中",
+            "已解决",
+            "已关闭"
+          ]
+        },
+        "created": {
+          "type": "date"
+        },
+        "summary": {
+          "type": "string"
+        }
+      }
+    },
+    "售后服务政策-2025版.md": {
+      "origin": "虚构业务系统导出",
+      "data_scope": "company",
+      "effective_from": "2025-01-01"
+    },
+    "服务规范修订通知-2025-09.md": {
+      "origin": "虚构业务系统导出",
+      "data_scope": "company",
+      "effective_from": "2025-10-01"
+    },
+    "订单与交付规范.md": {
+      "origin": "虚构业务系统导出",
+      "data_scope": "company",
+      "effective_from": "2025-01-01"
+    }
+  },
+  "aliases": {
+    "支持部": "客户成功部"
+  },
+  "code_tables": {
+    "order_status": {
+      "1": "待付款",
+      "2": "已付款",
+      "3": "已交付",
+      "9": "已取消"
+    },
+    "priority": {
+      "高": "P1",
+      "中": "P2",
+      "低": "P3"
+    }
+  }
+}

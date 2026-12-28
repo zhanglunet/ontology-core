@@ -107,20 +107,28 @@ def read_rows(path, ext):
     return [{c: to_text(r.get(c)) for c in cols} for r in records], []
 
 
+def table_names(names):
+    """{file name: table name}. A table is named after its file without the
+    extension, unless that would hide another: memory.csv next to memory.json,
+    or memory.csv.json next to memory.csv."""
+    stems = {fn: os.path.splitext(fn)[0] for fn in names
+             if os.path.splitext(fn)[1].lower() in (".csv", ".json", ".jsonl")}
+    count = Counter(stems.values())
+    return {fn: stem if count[stem] == 1 and stem not in stems else fn
+            for fn, stem in stems.items()}
+
+
 def load_tables(data_dir, out):
     tables, docs = {}, {}
     names = [fn for fn in sorted(os.listdir(data_dir)) if not fn.startswith(".")]
-    stems = [os.path.splitext(fn)[0] for fn in names
-             if os.path.splitext(fn)[1].lower() in (".csv", ".json", ".jsonl")]
+    tnames = table_names(names)
     for fn in names:
         path = os.path.join(data_dir, fn)
-        stem, ext = os.path.splitext(fn)
-        ext = ext.lower()
+        ext = os.path.splitext(fn)[1].lower()
         try:
             if ext in (".csv", ".json", ".jsonl") and os.path.isfile(path):
                 rows, malformed = read_rows(path, ext)
-                # memory.csv next to memory.json must not hide one of them.
-                tname = stem if stems.count(stem) == 1 else fn
+                tname = tnames[fn]
                 tables[tname] = rows
                 if not rows:
                     out.append(finding("empty_table", "warn", f"{fn}: no rows", table=tname))
