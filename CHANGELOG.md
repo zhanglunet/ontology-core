@@ -2,11 +2,23 @@
 
 Version numbers are explained in `spec/versioning.md`.
 
-## Unreleased
+## 0.3.0 - 2026-12-28
+
+Adds the first of the gates in `spec/governance.md` as a tool. The core definitions are unchanged.
 
 ### Added
 
 - `tools/entry.py`, the entry gate (gate 1): checks source files against an inventory before anything is drafted (`spec/entry.md`). Nothing changes for repositories that do not run it. With `--counts-only` the report holds no names or cell values.
+
+### Fixed
+
+- Gate 2 no longer hides a table when a data directory holds, for example, both `memory.csv` and `memory.csv.json`.
+
+### Upgrading from 0.2.0
+
+Change the pin and run the checks; files written for 0.2.0 are accepted. Only a directory with such file names can get new findings. Raise `core_version` to `0.3.0` when it suits you.
+
+To start using gate 1, write a `sources.json` for your source files and run `tools/entry.py`. The gate recognizes status, amount and currency columns by name, so read its report as a minimum, not as proof that the material is explained.
 
 ## 0.2.0 - 2026-12-26
 

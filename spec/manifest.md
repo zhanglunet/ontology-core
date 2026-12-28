@@ -17,7 +17,7 @@ ontology/
 ```json
 {
   "namespace": "meeting",
-  "core_version": "0.2.0",
+  "core_version": "0.3.0",
   "owner": "meeting-agent",
   "data_scope": {"visibility": "participants_and_series_members"}
 }

@@ -24,7 +24,7 @@ Repositories that share data therefore do not have to upgrade on the same day. M
 Pin the commit of a release and name its version next to it. A tag can be moved, a commit cannot.
 
 ```yaml
-ref: <commit of the release> # v0.2.0
+ref: <commit of the release> # v0.3.0
 ```
 
 To upgrade: read the changelog from your version on, change the pin, run the checks, fix what they report, then raise `core_version`.
