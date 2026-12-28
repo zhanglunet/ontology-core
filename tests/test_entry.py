@@ -189,6 +189,14 @@ class EntryTest(unittest.TestCase):
                 self.orders["columns"]["amount"]["unit"] = unit
                 self.assertEqual(self.run_gate(), ["currency_mismatch"] * blocks)
 
+    def test_currency_codes_are_translated_first(self):
+        self.files["orders.csv"] = "no,amount,status,币种\nSO1,1,open,1\nSO2,2,open,人民币\n"
+        self.inventory["code_tables"]["currency"] = {"1": "人民币", "2": "美元"}
+        self.orders["columns"]["币种"] = {"code_table": "currency"}
+        self.assertEqual(self.run_gate(), [])
+        self.files["orders.csv"] = self.files["orders.csv"].replace("open,1", "open,2")
+        self.assertEqual(self.run_gate(), ["currency_mismatch"])
+
     def test_amounts_declared_as_text(self):
         for col, cell, blocks, warns in (
                 ("合同金额", "35.5万", 1, 0), ("total_amount", "100", 1, 0),

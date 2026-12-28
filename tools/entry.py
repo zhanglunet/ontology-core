@@ -323,12 +323,14 @@ class EntryCheck:
         unit that names that column, such as 见币种, leaves it to each row."""
         for col in (c for c in rows[0] if named_like(c, CURRENCY_NAMES)):
             values = [r[col].strip() for r in rows if r[col].strip()]
+            name = columns.get(col, {}).get("code_table")
+            codes = self.code_tables.get(name, {}) if isinstance(name, str) else {}
             for amount, spec in columns.items():
                 unit = spec.get("unit")
                 expected = currency(unit, qualified=True) if isinstance(unit, str) else None
                 if not expected or col in unit or amount not in rows[0]:
                     continue
-                other = [v for v in values if currency(v) != expected]
+                other = [v for v in values if currency(cx.to_text(codes.get(v, v))) != expected]
                 if other:
                     self.add("currency_mismatch", "block",
                              f"{fn}.{amount}: declared in {unit}, but {col} says otherwise in "
