@@ -146,6 +146,23 @@ class EntryTest(unittest.TestCase):
         self.orders["columns"].pop("status")
         self.assertEqual(self.run_gate(), ["undeclared_codes"])
 
+    def test_type_is_checked_next_to_an_enum(self):
+        self.files["orders.csv"] = "no,amount,status\nSO1,oops,1\nSO2,x,open\n"
+        self.orders["columns"]["amount"] = {"type": "integer", "unit": "元", "enum": ["oops", 5],
+                                            "code_table": "amount"}
+        self.inventory["code_tables"]["amount"] = {"x": "5"}  # a legacy code is not a number
+        self.assertEqual(self.run_gate(), ["invalid_value"])
+        self.assertEqual([f["count"] for f in self.findings if f["check"] == "invalid_value"], [1])
+
+    def test_a_type_alone_does_not_explain_codes(self):
+        for spec, blocks in (({"type": "string"}, ["undeclared_codes"]),
+                             ({"type": "integer", "unit": "none"}, ["undeclared_codes"]),
+                             ({"type": "number", "unit": "米"}, [])):
+            with self.subTest(spec):
+                self.files["orders.csv"] = "no,amount,status\nSO1,1,3\nSO2,2,4\n"
+                self.orders["columns"]["status"] = spec
+                self.assertEqual(self.run_gate(), blocks)
+
     def test_code_tables(self):
         self.inventory["code_tables"]["status"]["2"] = "lost"  # not in the enum
         self.assertEqual(self.run_gate(), ["invalid_inventory"])

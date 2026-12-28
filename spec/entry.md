@@ -57,7 +57,7 @@ The report has the same form as gate 2. Exit code 1 means that something blocks.
 | a row count that differs from `rows` | legacy codes that must be translated before gate 2 |
 | no `origin`; a `data_scope` that is missing or not registered | a column that nothing describes |
 | a column with numbers and no declaration; a number without `unit` | a declared date that cannot be read |
-| a status-like column without `enum` or `code_table`; a code that neither explains | a document that is not in effect yet |
+| a status-like column without `enum` or `code_table`, even if it has a `type` (a boolean or a number with a unit is fine); a code that neither explains | a document that is not in effect yet |
 | values that do not fit the declared type; a declared column that is absent | documents that disagree and whose dates do not settle it |
 | no `effective_from` | |
 

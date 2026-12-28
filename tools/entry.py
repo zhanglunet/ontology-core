@@ -216,15 +216,15 @@ class EntryCheck:
             values = [r[col].strip() for r in rows if r[col].strip()]
             numeric = [v for v in values if NUMERIC_RE.fullmatch(v)]
             col_spec = columns.get(col, {})
-            if any(k in col_spec for k in ("type", "enum", "code_table")):
+            if col.lower() in cx.ENUM_COLS and values and not self.explains_codes(col_spec):
+                self.add("undeclared_codes", "block",
+                         f"{fn}.{col}: declare the enum or code_table that explains "
+                         f"{cx.samples(values)}", file=fn, column=col)
+            elif any(k in col_spec for k in ("type", "enum", "code_table")):
                 if col_spec.get("type") == "string" and values and len(numeric) == len(values) \
                         and "enum" not in col_spec and "code_table" not in col_spec:
                     numeric_text.append(col)
                 self.check_values(fn, col, col_spec, values)
-            elif col.lower() in cx.ENUM_COLS and values:
-                self.add("undeclared_codes", "block",
-                         f"{fn}.{col}: declare the enum or code_table that explains "
-                         f"{cx.samples(values)}", file=fn, column=col)
             elif numeric:
                 self.add("undeclared_number", "block",
                          f"{fn}.{col}: {len(numeric)}/{len(values)} value(s) look like numbers "
@@ -239,6 +239,13 @@ class EntryCheck:
             self.add("number_as_text", "info",
                      f"{fn}: {numeric_text} hold only numbers but are declared as text, so no "
                      "unit is asked for", file=fn, columns=numeric_text)
+
+    @staticmethod
+    def explains_codes(spec):
+        """Whether a declaration says what the values of a status-like column
+        mean. Besides codes, "level" may hold a measurement."""
+        return ("enum" in spec or "code_table" in spec or spec.get("type") == "boolean"
+                or spec.get("unit", "none") != "none")
 
     def check_declaration(self, where, spec, errors):
         """The keys of a model.json attribute, plus code_table."""
@@ -279,9 +286,10 @@ class EntryCheck:
                 self.add("legacy_code", "warn",
                          f"{fn}.{col}: {len(legacy)} value(s) must be translated with code table "
                          f"{name} before gate 2 {cx.samples(legacy)}", count=len(legacy), **where)
-        elif not isinstance(kind, str):
-            return  # reported as invalid_inventory
-        elif kind in validate.DATE_TYPES:
+            values = [v for v in values if v in current]
+        if not isinstance(kind, str):
+            return  # none, or reported as invalid_inventory
+        if kind in validate.DATE_TYPES:
             bad = [v for v in values if not cx.parse_date(v)[1]]
             if bad:
                 self.add("unparseable_date", "warn",
