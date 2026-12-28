@@ -157,6 +157,88 @@ class EntryTest(unittest.TestCase):
         self.orders["columns"].pop("status")
         self.assertEqual(self.run_gate(), ["undeclared_codes"])
 
+    def test_status_columns_are_known_by_their_last_word(self):
+        for col, blocks in (("合同状态", 1), ("合同状态（见附件）", 1), ("客户等级", 1),
+                            ("order_status", 1), ("orderStatus", 1), ("Status", 1),
+                            ("状态说明", 0), ("status_note", 0), ("estate", 0)):
+            with self.subTest(col):
+                self.files["orders.csv"] = f"no,amount,{col}\nSO1,1,1\nSO2,2,2\n"
+                self.orders["columns"].pop("status", None)
+                self.orders["columns"][col] = {"type": "string"}
+                self.assertEqual(self.run_gate(), ["undeclared_codes"] * blocks)
+                del self.orders["columns"][col]
+
+    def test_total_rows_block(self):
+        for row, blocks in (("合计,300,", 1), (",300,", 0), ("总计：2份,300,", 1),
+                            ("Grand Total,300,", 1), ("Total,300,open", 0), ("合计科技,300,", 0)):
+            with self.subTest(row):
+                self.files["orders.csv"] = f"no,amount,status\nSO1,100,open\n{row}\n"
+                self.assertEqual(self.run_gate(), ["total_row"] * blocks)
+
+    def test_currency_column_must_agree_with_the_unit(self):
+        for unit, first, second, blocks in (
+                ("元", "人民币", "美元", 1), ("元", "人民币", "CNY", 0), ("万元", "RMB", "", 0),
+                ("元", "USD", "USD", 1), ("万美元", "USD", "美元", 0),
+                ("元", "人民币(CNY)", "人民币", 0), ("元", "人民币", "泰铢", 1),
+                ("元/件", "USD", "USD", 1), ("美元（含税）", "USD", "美元", 0),
+                ("元", "人民币/泰铢", "人民币", 1), ("元（见币种）", "人民币", "美元", 0),
+                ("见币种", "人民币", "美元", 0), ("none", "人民币", "美元", 0)):
+            with self.subTest((unit, first, second)):
+                self.files["orders.csv"] = (f"no,amount,status,币种\nSO1,1,open,{first}\n"
+                                            f"SO2,2,open,{second}\n")
+                self.orders["columns"]["amount"]["unit"] = unit
+                self.assertEqual(self.run_gate(), ["currency_mismatch"] * blocks)
+
+    def test_currency_codes_are_translated_first(self):
+        self.files["orders.csv"] = "no,amount,status,币种\nSO1,1,open,1\nSO2,2,open,人民币\n"
+        self.inventory["code_tables"]["currency"] = {"1": "人民币", "2": "美元"}
+        self.orders["columns"]["币种"] = {"code_table": "currency"}
+        self.assertEqual(self.run_gate(), [])
+        self.files["orders.csv"] = self.files["orders.csv"].replace("open,1", "open,2")
+        self.assertEqual(self.run_gate(), ["currency_mismatch"])
+
+    def test_amounts_declared_as_text(self):
+        for col, cell, blocks, warns in (
+                ("合同金额", "35.5万", 1, 0), ("total_amount", "100", 1, 0),
+                ("合同金额", "面议", 0, 0), ("remark", "35.5万", 0, 1), ("remark", "¥100", 0, 1),
+                ("remark", "100", 0, 0), ("remark", "约35.5万", 0, 0)):
+            with self.subTest((col, cell)):
+                self.files["orders.csv"] = (f"no,amount,status,{col}\nSO1,1,open,{cell}\n"
+                                            "SO2,2,open,面议\n")
+                self.orders["columns"][col] = {"type": "string"}
+                self.assertEqual(self.run_gate(), ["amount_as_text"] * blocks)
+                self.assertEqual(self.found("warn"), ["amount_as_text"] * warns)
+                del self.orders["columns"][col]
+
+    def test_text_with_few_repeated_values_may_be_codes(self):
+        for cells, warns in (("pass pass fail pass fail pass", 1), ("1 2 1 2 1 2", 1),
+                             ("pass pass pass pass pass pass", 1), ("a b c a b c", 1),
+                             ("pass fail pass fail pass", 0), ("a b c d e f", 0),
+                             ("a b c d a b", 0), ("a b c d e f a b c d e f", 0),
+                             (" ".join(["2026-01-01", "2026-01-02"] * 3), 0)):
+            with self.subTest(cells):
+                cells = cells.split()
+                self.files["orders.csv"] = "no,amount,status,outcome\n" + "".join(
+                    f"SO{n},{n},open,{c}\n" for n, c in enumerate(cells))
+                self.orders["rows"] = len(cells)
+                self.orders["columns"]["outcome"] = {"type": "string"}
+                self.assertEqual(self.run_gate(), [])
+                self.assertEqual(self.found("warn"), ["possible_codes"] * warns)
+                for explained in ({"type": "string", "notes": "free text"},
+                                  {"enum": sorted(set(cells))}):
+                    self.orders["columns"]["outcome"] = explained
+                    self.assertEqual(self.run_gate(), [])
+                    self.assertEqual(self.found("warn"), [])
+
+    def test_references_may_repeat(self):
+        self.files["orders.csv"] = "no,amount,status,manager_id,客户编号\n" + "".join(
+            f"SO{n},{n},open,E1,C1\n" for n in range(6))
+        self.orders["rows"] = 6
+        self.orders["columns"].update({"manager_id": {"type": "string"},
+                                       "客户编号": {"type": "string"}})
+        self.assertEqual(self.run_gate(), [])
+        self.assertEqual(self.found("warn"), [])
+
     def test_type_is_checked_next_to_an_enum(self):
         self.files["orders.csv"] = "no,amount,status\nSO1,oops,1\nSO2,x,open\n"
         self.orders["columns"]["amount"] = {"type": "integer", "unit": "元", "enum": ["oops", 5],
@@ -230,7 +312,8 @@ class EntryTest(unittest.TestCase):
         # Two ticket states that no document explains.
         self.assertEqual([(f["check"], f["column"], f["count"]) for f in blocks],
                          [("unexplained_code", "state", 30)])
-        self.assertEqual(self.found("warn"), ["legacy_code", "legacy_code"])
+        self.assertEqual(self.found("warn"), ["legacy_code", "legacy_code"]
+                         + ["possible_codes"] * 3)
         self.assertEqual(self.found("info"), ["policy_by_date", "policy_by_date"])
 
     def cli(self, *args):
@@ -250,6 +333,59 @@ class EntryTest(unittest.TestCase):
         self.assertEqual(self.cli(dirty, "--inventory", inventory)[0], 1)
         self.assertEqual(self.cli(EXAMPLE, "--inventory", inventory)[0], 2)  # inside the data
         self.assertEqual(self.cli(data, "--inventory", inventory + "x")[0], 2)
+
+    def test_counts_only_places_findings_next_to_a_missing_namesake(self):
+        self.sources["orders.json"] = {**copy.deepcopy(self.orders)}
+        with tempfile.TemporaryDirectory() as data:
+            with open(os.path.join(data, "orders.csv"), "w", encoding="utf-8") as f:
+                f.write("no,amount,status\nSO1,oops,open\nSO2,1\n")
+            findings, _ = entry.check_entry(data, self.inventory, TODAY, CORE)
+            report = entry.counts_only(data, self.inventory, findings)
+        self.assertIn({"check": "invalid_value", "severity": "block", "file": 3, "columns": [2],
+                       "count": 1}, report)
+        self.assertIn({"check": "malformed_row", "severity": "block", "file": 3, "count": 1},
+                      report)
+
+    def test_counts_only_repeats_nothing_from_the_material(self):
+        secret = "机密"
+        with tempfile.TemporaryDirectory() as root:
+            data, inventory = os.path.join(root, "data"), os.path.join(root, "sources.json")
+            os.mkdir(data)
+            for name, text in {
+                    f"{secret}a.csv": f"no,{secret}状态,{secret}金额,币种\n{secret}1,{secret},3万,美元\n"
+                                      f"合计：{secret},,1,\n{secret}\n",
+                    f"{secret}b.csv": f"{secret},{secret}\n1,2\n", f"{secret}c.md": "",
+                    f"{secret}d.pdf": "x", f"{secret}1.md": "A级2小时内响应",
+                    f"{secret}2.md": "A级4小时内响应", f".{secret}": ""}.items():
+                with open(os.path.join(data, name), "w", encoding="utf-8") as f:
+                    f.write(text)
+            document = {"origin": secret, "data_scope": secret, "effective_from": "2025-01-01"}
+            with open(inventory, "w", encoding="utf-8") as f:
+                json.dump({"data_scopes": {secret: secret}, "aliases": {secret: ""},
+                           "code_tables": {secret: {"1": ""}}, "not_included": {secret: secret},
+                           secret: 1, "sources": {
+                    f"{secret}a.csv": {"data_scope": secret + "x", secret: 1, "rows": 9,
+                                       "columns": {f"{secret}金额": {"type": "string"},
+                                                   f"{secret}缺": {"type": "date"}}},
+                    f"{secret}1.md": document, f"{secret}2.md": document,
+                    f"{secret}e.md": {}}}, f)
+            full = self.cli(data, "--inventory", inventory)
+            code, out = self.cli(data, "--inventory", inventory, "--counts-only")
+            self.assertIn(secret, full[1])
+            self.assertNotIn(secret, json.dumps(json.loads(out), ensure_ascii=False))
+            report = json.loads(out)
+            self.assertEqual((code, report["summary"]), (1, json.loads(full[1])["summary"]))
+            for f in report["findings"]:
+                self.assertLessEqual(set(f), {"check", "severity", "file", "columns",
+                                              "absent_columns", "count"})
+            self.assertIn({"check": "amount_as_text", "severity": "block", "file": 3,
+                           "columns": [3], "count": 2}, report["findings"])
+            with open(inventory, "w", encoding="utf-8") as f:
+                f.write(f'{{"{secret}": 1, "{secret}": 2}}')
+            err = io.StringIO()
+            with redirect_stderr(err), self.assertRaises(SystemExit):
+                entry.main(["entry.py", data, "--inventory", inventory, "--counts-only"])
+            self.assertNotIn(secret, err.getvalue())
 
 
 if __name__ == "__main__":

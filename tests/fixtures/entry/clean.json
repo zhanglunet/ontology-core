@@ -47,10 +47,20 @@
           "type": "string"
         },
         "department": {
-          "type": "string"
+          "enum": [
+            "交付部",
+            "产品部",
+            "支持部",
+            "销售部"
+          ]
         },
         "role": {
-          "type": "string"
+          "enum": [
+            "交付工程师",
+            "产品经理",
+            "客户经理",
+            "支持专员"
+          ]
         },
         "manager_id": {
           "type": "string"
@@ -110,7 +120,12 @@
           "type": "string"
         },
         "category": {
-          "type": "string"
+          "enum": [
+            "培训服务",
+            "实施服务",
+            "硬件设备",
+            "软件订阅"
+          ]
         },
         "list_price_cny": {
           "type": "number",
@@ -142,7 +157,12 @@
           "type": "string"
         },
         "category": {
-          "type": "string"
+          "enum": [
+            "咨询",
+            "投诉",
+            "故障",
+            "需求"
+          ]
         },
         "priority": {
           "enum": [
