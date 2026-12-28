@@ -71,7 +71,7 @@ python3 -m unittest discover -s tests
 - 文档从哪天起生效；
 - 已知的别名，以及哪些资料这次没有拿到。
 
-`tools/entry.py` 拿清单逐项核对文件。缺文件、读不了、行数对不上、数字没写单位、状态码没人解释、文档没有生效日期，都会拦截。它能证明文件都读得出来，不能证明起草的人或智能体真的读完了。可以照着 [`examples/fictional-entry/`](examples/fictional-entry/) 写第一份清单，格式详见 [`spec/entry.md`](spec/entry.md)。
+`tools/entry.py` 拿清单逐项核对文件。缺文件、读不了、行数对不上、数字没写单位、状态码没人解释、文档没有生效日期，都会拦截。它能证明文件都读得出来，不能证明起草的人或智能体真的读完了。可以照着 [`examples/fictional-entry/`](examples/fictional-entry/) 写第一份清单，格式详见 [`spec/entry.md`](spec/entry.md)。报告会引用单元格原文；资料不能外传时加 `--counts-only`，只输出问题类型、位置和数量。
 
 ## 治理原则
 

@@ -2,7 +2,7 @@
 """Entry gate (gate 1): check the source material before anything is drafted.
 
 Usage:
-    python3 tools/entry.py <data-dir> --inventory <sources.json>
+    python3 tools/entry.py <data-dir> --inventory <sources.json> [--counts-only]
 
 <data-dir> holds the exported tables (CSV, JSON, JSONL) and documents
 (Markdown) that a draft will be based on. The inventory, kept outside that
@@ -12,6 +12,9 @@ Checks that the inventory and the directory list the same files, that every
 file can be read in full, that each source has an origin and a registered
 data_scope, that numbers have a unit and codes a meaning, and that documents
 have an effective date. Whether the data itself is right is for gate 2.
+
+The report quotes cells, names and columns. --counts-only prints a report
+without them, for material whose content must stay on this machine.
 
 Exit code 0 = no block findings, 1 = block findings present, 2 = usage/IO.
 """
@@ -35,10 +38,48 @@ TABLE_EXTENSIONS = (".csv", ".json", ".jsonl")
 NUMERIC_RE = re.compile(
     r"[+-]?\s*[¥￥$€£]?\s*[+-]?(\d[\d,，]*(\.\d*)?|\.\d+)([eE][+-]?\d+)?"
     r"\s*([%％‰]|[十百千万亿]*[元块]?|[A-Za-z]{1,3})")
+# The last word of a column name says what the column is: 合同状态, order_status.
+STATUS_NAMES = ("状态", "等级", "级别", "优先级")
+AMOUNT_NAMES = ("金额", "价款", "单价", "总价", "amount", "amt", "price")
+CURRENCY_NAMES = ("币种", "币别", "货币", "currency")
+MONEY_RE = re.compile(r"[¥￥$€£]|[百千万亿元块]$")
+CURRENCIES = {name: code for code, names in {
+    "CNY": ("cny", "rmb", "人民币", "人民币元", "元", "¥", "￥"),
+    "USD": ("usd", "美元", "美金", "$", "us$"),
+    "EUR": ("eur", "欧元", "€"),
+    "GBP": ("gbp", "英镑", "£"),
+    "HKD": ("hkd", "港币", "港元"),
+    "JPY": ("jpy", "日元"),
+}.items() for name in names}
+TOTAL_RE = re.compile(r"((本页|本月|本年)?(合计|总计|小计|共计|累计)|(sub|grand )?total)"
+                      r"\s*([:：(（].*)?", re.IGNORECASE)
 
 
 def is_text(value):
     return isinstance(value, str) and bool(value.strip())
+
+
+def named_like(col, words):
+    """Whether a column name ends with one of the words. "合同状态（见附件）" does,
+    "状态说明" does not; an English word must stand alone, as in orderStatus."""
+    name = re.sub(r"[(（][^()（）]*[)）]\s*$", "", col).strip()
+    last = re.split(r"[\W_]+", re.sub(r"([a-z])([A-Z])", r"\1_\2", name).lower())[-1]
+    return any(last == w if w.isascii() else name.endswith(w) for w in words)
+
+
+def currency(text):
+    """The code of a currency written as 人民币, 万元 or USD (美元), or None."""
+    parts = re.split(r"[\s()（）/,，-]+", text.strip().lower())
+    known = {CURRENCIES.get(p) or CURRENCIES.get(p.lstrip("十百千万亿")) for p in parts if p}
+    return known.pop() if len(known) == 1 else None
+
+
+def is_total(row):
+    """Whether a row sums up the others: it starts with a word such as 合计 and
+    leaves cells empty, which a customer called "Total" rarely does."""
+    cells = [v.strip() for v in row.values()]
+    first = next((v for v in cells if v), "")
+    return "" in cells and TOTAL_RE.fullmatch(first) is not None
 
 
 class EntryCheck:
@@ -209,19 +250,37 @@ class EntryCheck:
         if absent:
             self.add("missing_column", "block",
                      f"{fn}: declared but not in the file: {absent}", file=fn, columns=absent)
+        totals = [n for n, r in enumerate(rows, 1) if is_total(r)]
+        if totals:
+            self.add("total_row", "block",
+                     f"{fn}: {len(totals)} row(s) are totals, not records, rows {totals[:5]}; "
+                     "remove them from the export", file=fn, count=len(totals))
+        self.check_currency(fn, columns, rows)
         undeclared, numeric_text = [], []
         for col in rows[0]:
             values = [r[col].strip() for r in rows if r[col].strip()]
             numeric = [v for v in values if NUMERIC_RE.fullmatch(v)]
             col_spec = columns.get(col, {})
-            if col.lower() in cx.ENUM_COLS and values and not self.explains_codes(col_spec):
+            if named_like(col, cx.ENUM_COLS + STATUS_NAMES) and values and not self.explains_codes(col_spec):
                 self.add("undeclared_codes", "block",
                          f"{fn}.{col}: declare the enum or code_table that explains "
                          f"{cx.samples(values)}", file=fn, column=col)
             elif any(k in col_spec for k in ("type", "enum", "code_table")):
-                if col_spec.get("type") == "string" and values and len(numeric) == len(values) \
-                        and "enum" not in col_spec and "code_table" not in col_spec:
-                    numeric_text.append(col)
+                if col_spec.get("type") == "string" and "enum" not in col_spec \
+                        and "code_table" not in col_spec:
+                    money = [v for v in numeric if MONEY_RE.search(v)]
+                    if numeric and named_like(col, AMOUNT_NAMES):
+                        self.add("amount_as_text", "block",
+                                 f"{fn}.{col}: declared as text, but {len(numeric)}/{len(values)} "
+                                 f"value(s) are amounts {cx.samples(numeric)}; declare type and "
+                                 "unit", file=fn, column=col, count=len(numeric))
+                    elif money:
+                        self.add("amount_as_text", "warn",
+                                 f"{fn}.{col}: declared as text, but {len(money)}/{len(values)} "
+                                 f"value(s) look like amounts {cx.samples(money)}",
+                                 file=fn, column=col, count=len(money))
+                    elif values and len(numeric) == len(values):
+                        numeric_text.append(col)
                 self.check_values(fn, col, col_spec, values)
             elif numeric:
                 self.add("undeclared_number", "block",
@@ -237,6 +296,24 @@ class EntryCheck:
             self.add("number_as_text", "info",
                      f"{fn}: {numeric_text} hold only numbers but are declared as text, so no "
                      "unit is asked for", file=fn, columns=numeric_text)
+
+    def check_currency(self, fn, columns, rows):
+        """Whether the currency column agrees with the unit of each amount. A
+        unit that names that column, such as 见币种, leaves it to each row."""
+        for col in (c for c in rows[0] if named_like(c, CURRENCY_NAMES)):
+            values = [r[col].strip() for r in rows if r[col].strip()]
+            for amount, spec in columns.items():
+                unit = spec.get("unit")
+                expected = currency(unit) if isinstance(unit, str) else None
+                if not expected or amount not in rows[0]:
+                    continue
+                other = [v for v in values if currency(v) != expected]
+                if other:
+                    self.add("currency_mismatch", "block",
+                             f"{fn}.{amount}: declared in {unit}, but {col} says otherwise in "
+                             f"{len(other)} row(s) {cx.samples(other)}; split the amounts by "
+                             f"currency, or declare a unit such as 见{col}",
+                             file=fn, column=amount, count=len(other))
 
     @staticmethod
     def explains_codes(spec):
@@ -302,6 +379,35 @@ class EntryCheck:
                          count=len(bad), **where)
 
 
+def counts_only(data_dir, inventory, findings):
+    """The findings without anything taken from the material. File and column
+    names can hold a party's name too (a table without a header has its first
+    record there), so both are given by position: files in name order."""
+    sources = inventory.get("sources")
+    files = sorted({fn for fn in os.listdir(data_dir) if not fn.startswith(".")}
+                   | set(sources if isinstance(sources, dict) else ()))
+    tables = {tname: fn for fn, tname in cx.table_names(files).items()}
+    data, _ = cx.load_tables(data_dir, [])
+    out = []
+    for f in findings:
+        kept = {"check": f["check"], "severity": f["severity"]}
+        fn = f.get("file") or tables.get(f.get("table"))
+        if fn in files:
+            kept["file"] = files.index(fn) + 1
+            rows = data.get(cx.table_names(files).get(fn)) or [{}]
+            header = list(rows[0])
+            columns = f.get("columns", [f["column"]] if "column" in f else [])
+            present = [header.index(c) + 1 for c in columns if c in header]
+            if present:
+                kept["columns"] = present
+            if len(present) < len(columns):
+                kept["absent_columns"] = len(columns) - len(present)
+        if "count" in f:
+            kept["count"] = f["count"]
+        out.append(kept)
+    return out
+
+
 def check_entry(data_dir, inventory, today=None, core=None):
     """(findings, coverage) for an inventory given as a dict."""
     if core is None:
@@ -314,6 +420,8 @@ def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("data_dir")
     parser.add_argument("--inventory", required=True, help="sources.json describing the files")
+    parser.add_argument("--counts-only", action="store_true",
+                        help="print kinds, positions and counts, never names or cell values")
     args = parser.parse_args(argv[1:])
     if not os.path.isdir(args.data_dir):
         parser.error(f"not a directory: {args.data_dir}")
@@ -322,12 +430,16 @@ def main(argv):
         parser.error("keep the inventory outside the data directory; it is not a source")
     errors = []
     inventory = validate.load_json(args.inventory, errors)
+    hint = "a file cannot be read; run without --counts-only to see which"
     if errors:
-        parser.error(errors[0])
+        parser.error(hint if args.counts_only else errors[0])
     try:
         findings, coverage = check_entry(args.data_dir, inventory)
+        if args.counts_only:
+            findings = counts_only(args.data_dir, inventory, findings)
+            coverage = {"read": coverage["read"]}
     except OSError as e:
-        parser.error(str(e))
+        parser.error(hint if args.counts_only else str(e))
     count = {s: sum(f["severity"] == s for f in findings) for s in ("block", "warn", "info")}
     print(json.dumps({"findings": findings, "summary": count, "coverage": coverage},
                      indent=2, ensure_ascii=False))
