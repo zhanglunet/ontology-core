@@ -180,6 +180,8 @@ class EntryTest(unittest.TestCase):
                 ("元", "人民币", "美元", 1), ("元", "人民币", "CNY", 0), ("万元", "RMB", "", 0),
                 ("元", "USD", "USD", 1), ("万美元", "USD", "美元", 0),
                 ("元", "人民币(CNY)", "人民币", 0), ("元", "人民币", "泰铢", 1),
+                ("元/件", "USD", "USD", 1), ("美元（含税）", "USD", "美元", 0),
+                ("元", "人民币/泰铢", "人民币", 1), ("元（见币种）", "人民币", "美元", 0),
                 ("见币种", "人民币", "美元", 0), ("none", "人民币", "美元", 0)):
             with self.subTest((unit, first, second)):
                 self.files["orders.csv"] = (f"no,amount,status,币种\nSO1,1,open,{first}\n"
@@ -293,6 +295,18 @@ class EntryTest(unittest.TestCase):
         self.assertEqual(self.cli(dirty, "--inventory", inventory)[0], 1)
         self.assertEqual(self.cli(EXAMPLE, "--inventory", inventory)[0], 2)  # inside the data
         self.assertEqual(self.cli(data, "--inventory", inventory + "x")[0], 2)
+
+    def test_counts_only_places_findings_next_to_a_missing_namesake(self):
+        self.sources["orders.json"] = {**copy.deepcopy(self.orders)}
+        with tempfile.TemporaryDirectory() as data:
+            with open(os.path.join(data, "orders.csv"), "w", encoding="utf-8") as f:
+                f.write("no,amount,status\nSO1,oops,open\nSO2,1\n")
+            findings, _ = entry.check_entry(data, self.inventory, TODAY, CORE)
+            report = entry.counts_only(data, self.inventory, findings)
+        self.assertIn({"check": "invalid_value", "severity": "block", "file": 3, "columns": [2],
+                       "count": 1}, report)
+        self.assertIn({"check": "malformed_row", "severity": "block", "file": 3, "count": 1},
+                      report)
 
     def test_counts_only_repeats_nothing_from_the_material(self):
         secret = "机密"

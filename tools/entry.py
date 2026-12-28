@@ -44,7 +44,7 @@ AMOUNT_NAMES = ("金额", "价款", "单价", "总价", "amount", "amt", "price"
 CURRENCY_NAMES = ("币种", "币别", "货币", "currency")
 MONEY_RE = re.compile(r"[¥￥$€£]|[百千万亿元块]$")
 CURRENCIES = {name: code for code, names in {
-    "CNY": ("cny", "rmb", "人民币", "人民币元", "元", "¥", "￥"),
+    "CNY": ("cny", "rmb", "人民币", "人民币元", "元人民币", "元", "¥", "￥"),
     "USD": ("usd", "美元", "美金", "$", "us$"),
     "EUR": ("eur", "欧元", "€"),
     "GBP": ("gbp", "英镑", "£"),
@@ -67,10 +67,13 @@ def named_like(col, words):
     return any(last == w if w.isascii() else name.endswith(w) for w in words)
 
 
-def currency(text):
-    """The code of a currency written as 人民币, 万元 or USD (美元), or None."""
+def currency(text, qualified=False):
+    """The code of a currency written as 人民币, 万元 or USD (美元), or None.
+    qualified: other words may stand next to it, as in 元/件 or 美元（含税）."""
     parts = re.split(r"[\s()（）/,，-]+", text.strip().lower())
     known = {CURRENCIES.get(p) or CURRENCIES.get(p.lstrip("十百千万亿")) for p in parts if p}
+    if qualified:
+        known.discard(None)
     return known.pop() if len(known) == 1 else None
 
 
@@ -304,8 +307,8 @@ class EntryCheck:
             values = [r[col].strip() for r in rows if r[col].strip()]
             for amount, spec in columns.items():
                 unit = spec.get("unit")
-                expected = currency(unit) if isinstance(unit, str) else None
-                if not expected or amount not in rows[0]:
+                expected = currency(unit, qualified=True) if isinstance(unit, str) else None
+                if not expected or col in unit or amount not in rows[0]:
                     continue
                 other = [v for v in values if currency(v) != expected]
                 if other:
@@ -384,9 +387,10 @@ def counts_only(data_dir, inventory, findings):
     names can hold a party's name too (a table without a header has its first
     record there), so both are given by position: files in name order."""
     sources = inventory.get("sources")
-    files = sorted({fn for fn in os.listdir(data_dir) if not fn.startswith(".")}
-                   | set(sources if isinstance(sources, dict) else ()))
-    tables = {tname: fn for fn, tname in cx.table_names(files).items()}
+    on_disk = {fn for fn in os.listdir(data_dir) if not fn.startswith(".")}
+    files = sorted(on_disk | set(sources if isinstance(sources, dict) else ()))
+    tnames = cx.table_names(on_disk)  # as load_tables names them, without missing files
+    tables = {tname: fn for fn, tname in tnames.items()}
     data, _ = cx.load_tables(data_dir, [])
     out = []
     for f in findings:
@@ -394,7 +398,7 @@ def counts_only(data_dir, inventory, findings):
         fn = f.get("file") or tables.get(f.get("table"))
         if fn in files:
             kept["file"] = files.index(fn) + 1
-            rows = data.get(cx.table_names(files).get(fn)) or [{}]
+            rows = data.get(tnames.get(fn)) or [{}]
             header = list(rows[0])
             columns = f.get("columns", [f["column"]] if "column" in f else [])
             present = [header.index(c) + 1 for c in columns if c in header]
