@@ -56,15 +56,16 @@ The report has the same form as gate 2. Exit code 1 means that something blocks.
 | a file that cannot be read in full, or a document without text | a table without rows, or without `rows` |
 | a row count that differs from `rows` | legacy codes that must be translated before gate 2 |
 | no `origin`; a `data_scope` that is missing or not registered | a column that nothing describes |
-| a column with numbers and no declaration; a number without `unit` | a declared date that cannot be read |
+| a column with numbers and no declaration; a number without `unit` | some values of a declared date that cannot be read |
 | a status-like column without `enum` or `code_table`, even if it has a `type` (a boolean or a number with a unit is fine); a code that neither explains | a document that is not in effect yet |
 | values that do not fit the declared type; a declared column that is absent | documents that disagree and whose dates do not settle it |
 | an amount column declared as text although it holds numbers | amounts such as `35.5万` in any other column declared as text |
-| a currency column that differs from the unit of an amount in the same table | a column declared as text that holds at most five values, used again and again, unless its name ends in `id`, `no` or `编号`: they may be codes. An `enum`, a `code_table` or `notes` on the column settles it |
-| a total row (`合计`, `Total`) among the records | |
+| a currency column that differs from the unit of an amount in the same table | a column declared as text that holds at most five values, used again and again, unless its name ends in `id`, `no`, `编号`, `名称`, `姓名`, `主体` or `name`: they may be codes. An `enum`, a `code_table` or `notes` on the column settles it |
+| a total row (`合计`, `Total`) among the records | a date column (`签约日期`, `order_date`) declared as text, unless its `notes` say what it holds |
+| a declared date of which no value can be read | |
 | no `effective_from` | |
 
-Status-like, amount and currency columns are recognized by the last word of their name, such as `合同状态` or `order_status`. If one table holds amounts in several currencies, split them, or give a unit that points to the currency column, such as `见币种`.
+Status-like, amount, currency and date columns are recognized by the last word of their name, such as `合同状态` or `order_status`. If one table holds amounts in several currencies, split them, or give a unit that points to the currency column, such as `见币种`.
 
 Where documents disagree on a policy figure that gate 2 recognizes, `policy_by_date` names the value in effect. `number_as_text` lists columns that hold only numbers but are declared as text.
 
