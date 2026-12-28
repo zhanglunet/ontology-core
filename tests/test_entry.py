@@ -71,6 +71,17 @@ class EntryTest(unittest.TestCase):
         self.assertEqual(self.run_gate(), ["unread_file", "unread_file"])
         self.assertEqual(self.coverage["read"], "2/4")
 
+    def test_files_with_similar_names_are_not_mixed_up(self):
+        self.files["orders.csv"] = "no,amount,status\nSO1,oops,open\nSO2,bad,open\n"
+        for name, no in (("orders.csv.json", "J1"), ("orders.json", "J2")):
+            self.files[name] = json.dumps([{"no": no, "amount": 1, "status": "open"}])
+            self.sources[name] = {**copy.deepcopy(self.orders), "rows": 1}
+            with self.subTest(name):
+                self.assertEqual(self.run_gate(), ["invalid_value"])
+                self.assertEqual({fn: f["rows"] for fn, f in self.coverage["files"].items()
+                                  if "rows" in f},
+                                 {"orders.csv": 2, **{n: 1 for n in self.files if "json" in n}})
+
     def test_empty_document_blocks(self):
         self.files["old.md"] = " \n"
         self.assertEqual(self.run_gate(), ["empty_document"])

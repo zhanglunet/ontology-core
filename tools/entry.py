@@ -65,6 +65,7 @@ class EntryCheck:
             if fn not in sources:
                 self.add("unlisted_source", "block", f"{fn}: in the data but not in the inventory",
                          file=fn)
+        tnames = cx.table_names(files)
         coverage, effective = {}, {}
         for fn, spec in sources.items():
             if fn not in files:
@@ -73,10 +74,7 @@ class EntryCheck:
             is_table = os.path.splitext(fn)[1].lower() in TABLE_EXTENSIONS
             self.check_source(fn, spec, TABLE_KEYS if is_table else DOCUMENT_KEYS)
             if is_table:
-                stem = os.path.splitext(fn)[0]
-                # Named by file when two files share a stem, see load_tables.
-                rows = tables.get(fn, tables.get(stem)) if fn in files else None
-                self.check_table(fn, spec, rows)
+                self.check_table(fn, spec, tables.get(tnames.get(fn)))
             else:
                 effective[fn] = self.check_effective_date(fn, spec)
         for fn, text in docs.items():
@@ -92,7 +90,7 @@ class EntryCheck:
             with open(os.path.join(self.data_dir, fn), "rb") as f:
                 coverage[fn] = {"sha256": hashlib.sha256(f.read()).hexdigest()}
             if fn not in docs:
-                coverage[fn]["rows"] = len(tables.get(fn, tables.get(os.path.splitext(fn)[0])))
+                coverage[fn]["rows"] = len(tables[tnames[fn]])
         listed = set(files) | set(sources)
         return self.out, {"read": f"{len(read)}/{len(listed)}", "files": coverage}
 
