@@ -37,3 +37,50 @@ Red line: **silent errors are zero-tolerance.** Wrong-and-flagged may warn; wron
 ## Acceptance lines (starting point)
 
 Entity recall, relation recall, provenance spot-checks, bounded human corrections, trap handling, **zero silent errors**, 100% document read rate, 100% policy-conflict adjudication, per-relation link-rate reporting.
+
+## Definition visibility (metadata is data too)
+
+`data_scope` governs facts; it must also govern the definitions themselves.
+Field comparisons of commercial ontology products (2026-12) found several
+where term definitions and metadata were visible more widely than the row
+data they describe — a reader without data access could still learn that a
+sensitive domain (HR, M&A) exists and how it is structured.
+
+- Namespaces, entity types and term definitions carry a visibility scope,
+  like facts. A definition whose existence is sensitive is not listed to
+  readers outside its scope.
+- Agent-facing interfaces (MCP or otherwise) enforce the caller's scope on
+  definitions and metadata, not only on rows.
+- Learned or imported definitions inherit the narrowest scope of their
+  sources; they never default to account-wide visibility.
+
+## Approval gate integrity
+
+Drafts may be agent-written; approval is where governance actually happens.
+Three failure modes observed in commercial products are explicitly closed:
+
+- **No self-approval.** The author of a draft (human or agent operator)
+  cannot be its approver. Edit permission is not approval permission.
+- **No auto-apply by default.** A change takes effect only after approval.
+  Auto-created or auto-updated definitions stay in draft state until a
+  human approves them; "the system learned it" is not an approval.
+- **No silent expiry.** A proposal that waits too long escalates to a named
+  owner; it is neither auto-approved nor auto-rejected by timeout. The
+  decision, whenever made, is recorded with its basis.
+
+## Portability and exit
+
+What survives leaving a platform is the human-written definitions; data
+bindings, learned knowledge and usage history generally stay behind. That
+is why definitions live in Git as the source of truth and platforms are
+runtimes (see `enterprise-deployment.md`).
+
+- The core model and each repo's `ontology/` definitions must be exportable
+  in an open format (Turtle/RDF) in addition to the native JSON, so they
+  can be imported by other tools without reverse-engineering.
+- Export is lossy by nature (bindings and learned content do not travel);
+  the export must state what it does not carry, not silently drop it.
+- Vendor accuracy figures are not comparable across products (undisclosed
+  benchmarks, unnamed baselines). Acceptance uses local trap samples with
+  explicit denominators (see `tests/fixtures/cross_examine/`), never
+  vendor-reported percentages.
