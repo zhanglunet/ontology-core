@@ -1,86 +1,63 @@
-# Governance: three gates
+# 治理：三道门
 
-Field tests behind this spec: with clean data, agent-drafted ontologies passed all acceptance lines; with dirty data (duplicates, renames, mixed units, contradictory documents, orphan references), provenance and trap-handling fell below the line. Verdict: **fit for clean data; govern before production.**
+本规范依据的实地测试：数据干净时，智能体起草的本体全部达到验收线；数据脏时（重复、改名、单位混用、文档矛盾、孤儿引用），来源追溯和陷阱处理两项低于验收线。结论：**数据干净时可以用；投产之前必须先治理。**
 
-Red line: **silent errors are zero-tolerance.** Wrong-and-flagged may warn; wrong-and-unflagged always blocks.
+红线：**对静默错误零容忍。** 错了但已标出的，可以只告警；错了却没标出的，一律拦截。
 
-## Gate 1 — Entry (before drafting)
+## 第一道门：入口（起草之前）
 
-`tools/entry.py` runs these checks over the source files and their inventory (see `entry.md`).
+`tools/entry.py` 对源文件及其来源清单运行这些检查（见 `entry.md`）。
 
-- Source inventory complete; document read rate 100% (a partially read corpus must not pass). The tool shows that every file can be read in full, not that whoever drafts did read it.
-- Units declared per numeric field; code tables and alias seeds provided up front.
-- Document effective-date metadata present, so policy conflicts can be adjudicated by date.
-- `data_scope` registered; permissions never widen downstream. The tool checks the registration only; that nothing widens is for review.
+- 来源清单完整；文档读取率 100%（只读了一部分的资料不得通过）。工具证明的是每个文件都能完整读出，不能证明起草的人或智能体真的读了。
+- 每个数字字段都声明单位；编码表和初始别名事先提供。
+- 文档带有生效日期，制度冲突时可以按日期裁定。
+- `data_scope` 已登记；权限往下游只能不变或收窄，绝不放宽。工具只检查有没有登记；有没有放宽，要靠评审来看。
 
-## Gate 2 — Cross-examination (deterministic programs, before load)
+## 第二道门：质证（确定性程序，载入之前）
 
-- Numeric unit anomalies (e.g. values 10,000x off from the declared unit) flagged, never silently converted.
-- Deduplication accounting: entity counts reconciled against source counts.
-- Enum/alias normalization coverage reported; unmapped values listed, not dropped.
-- Date parsing across formats; future dates flagged.
-- Link rate per relation, with denominators (see `ids.md` thresholds).
-- Cycle detection (e.g. reporting loops) flagged in the draft, not discovered at query time.
-- Policy numbers in documents extracted and conflicts surfaced for adjudication; the current value wins by effective date, history is kept.
-- Declared types, units and uniqueness are checked under any column name (see `manifest.md`). Without a declaration, only well-known column names are.
-- Unread files, malformed rows and data that no check recognizes are reported. Policy figures are only recognized for response hours and refund limits; `coverage.unchecked_documents` lists the documents with neither. Finding nothing to check blocks; it is not a pass.
-- Tables described in `mappings.json` are checked against the model: IDs, fact envelope, enums and references (see `manifest.md`).
-- Every quantitative claim in a draft ("all references resolved") recomputed from data before it is believed.
+- 数字单位异常（例如数值与声明的单位相差 10,000 倍）要标出，绝不悄悄换算。
+- 去重要对账：实体数量与源数据数量核对一致。
+- 报告枚举值和别名归一的覆盖情况；没有对应上的值要列出来，不能丢掉。
+- 能解析多种日期格式；未来日期要标出。
+- 每种关系都报告链接率，并给出分母（阈值见 `ids.md`）。
+- 环（例如汇报关系绕成一圈）要在草稿里就标出，不能等到查询时才发现。
+- 抽取文档里的制度数字，把冲突摆出来等待裁定；当前值以生效日期为准，历史值保留。
+- 声明过的类型、单位和唯一性，不管列叫什么名字都会检查（见 `manifest.md`）。没有声明时，只检查常见的列名。
+- 没有读到的文件、格式错误的行，以及没有任何检查认得的数据，都要报告。制度数字只认响应小时数和退款上限；两种都没有的文档列在 `coverage.unchecked_documents` 里。什么可查的都没找到时会拦截，不算通过。
+- `mappings.json` 里描述的表，要对照模型检查：编号、事实必带字段、枚举值和引用（见 `manifest.md`）。
+- 草稿里的每个数量说法（例如“所有引用都已解析”），都要用数据重新算过才能采信。
 
-## Gate 3 — Acceptance (after load)
+## 第三道门：验收（载入之后）
 
-- Load status is honest: partial loads never report success. `tools/cross_examine.py --load-json` checks the platform's load record, `{"status": ..., "jobs": [{"status": ..., "error": ...}]}`. It passes only if the load's `status` is `succeeded`, no job has an `error`, and every job that gives a `status` says `succeeded`. A record that is incomplete or cannot be understood blocks.
-- Probe questions (`probes.json`) answered correctly, including current policy values. `tools/accept.py` runs each probe's query over tables exported from the loaded ontology and compares the result with the declared answer. A probe that cannot run blocks (see `manifest.md`).
-- Ontology version bound to the source snapshot; rollback possible.
-- Drafting model pinned; model change re-runs all gates.
+- 载入状态要如实：只载入了一部分，绝不能报成功。`tools/cross_examine.py --load-json` 检查平台的载入记录 `{"status": ..., "jobs": [{"status": ..., "error": ...}]}`。只有同时满足以下条件才通过：整次载入的 `status` 是 `succeeded`；没有任何任务带 `error`；凡是写了 `status` 的任务都是 `succeeded`。记录不完整或看不懂，就拦截。
+- 验收问题（`probes.json`）都答对，包括当前的制度数值。`tools/accept.py` 在从已载入的本体导出的表上运行每个问题的查询，把结果与声明的答案比较。运行不了的问题会拦截（见 `manifest.md`）。
+- 本体版本与源数据快照绑定；可以回滚。
+- 起草用的模型固定下来；换模型就要重新过所有的门。
 
-## Acceptance lines (starting point)
+## 验收线（起点）
 
-Entity recall, relation recall, provenance spot-checks, bounded human corrections, trap handling, **zero silent errors**, 100% document read rate, 100% policy-conflict adjudication, per-relation link-rate reporting.
+实体召回率、关系召回率、来源抽查、人工修正量有上限、陷阱处理、**零静默错误**、文档读取率 100%、制度冲突裁定率 100%、按关系报告链接率。
 
-## Definition visibility (metadata is data too)
+## 定义的可见范围（定义也是数据）
 
-`data_scope` governs facts; it must also govern the definitions themselves.
-Field comparisons of commercial ontology products (2026-12) found several
-where term definitions and metadata were visible more widely than the row
-data they describe — a reader without data access could still learn that a
-sensitive domain (HR, M&A) exists and how it is structured.
+`data_scope` 管事实，也要管定义本身。2026-12 对照几家商用本体产品的公开文档，发现有几家的术语定义和元数据，比它们描述的数据行更容易看到：没有数据权限的人，仍然能知道某个敏感领域（人事、并购）存在，以及它的结构。
 
-- Namespaces, entity types and term definitions carry a visibility scope,
-  like facts. A definition whose existence is sensitive is not listed to
-  readers outside its scope.
-- Agent-facing interfaces (MCP or otherwise) enforce the caller's scope on
-  definitions and metadata, not only on rows.
-- Learned or imported definitions inherit the narrowest scope of their
-  sources; they never default to account-wide visibility.
+- 命名空间、实体类型和术语定义，与事实一样带可见范围。如果一个定义的存在本身就敏感，就不向范围之外的人列出。
+- 给智能体用的接口（MCP 或其他）不只对数据行，对定义和元数据也要按调用者的权限检查。
+- 学习得来或导入的定义，继承其来源中最窄的范围，绝不默认全公司可见。
 
-## Approval gate integrity
+## 审批要完整
 
-Drafts may be agent-written; approval is where governance actually happens.
-Three failure modes observed in commercial products are explicitly closed:
+草稿可以由智能体写，治理真正发生在审批这一步。商用产品里见到的三种漏洞，在这里明确堵上：
 
-- **No self-approval.** The author of a draft (human or agent operator)
-  cannot be its approver. Edit permission is not approval permission.
-- **No auto-apply by default.** A change takes effect only after approval.
-  Auto-created or auto-updated definitions stay in draft state until a
-  human approves them; "the system learned it" is not an approval.
-- **No silent expiry.** A proposal that waits too long escalates to a named
-  owner; it is neither auto-approved nor auto-rejected by timeout. The
-  decision, whenever made, is recorded with its basis.
+- **不能自己批准。** 草稿的作者（人，或操作智能体的人）不能批准这份草稿。有编辑权不等于有批准权。
+- **默认不自动生效。** 改动只有批准之后才生效。自动创建或自动更新的定义一直是草稿，直到有人批准；“系统学到的”不算批准。
+- **超时不能悄悄了结。** 提案等得太久，就升级给具名的负责人；不因超时自动批准，也不因超时自动驳回。无论什么时候作出决定，都要连同依据一起记录。
 
-## Portability and exit
+## 可移植与退出
 
-What survives leaving a platform is the human-written definitions; data
-bindings, learned knowledge and usage history generally stay behind. That
-is why definitions live in Git as the source of truth and platforms are
-runtimes (see `enterprise-deployment.md`).
+离开一个平台时，能带走的是人写的定义；数据绑定、学到的知识和使用记录一般都留在平台上。所以定义以 Git 为准，平台只负责运行（见 `enterprise-deployment.md`）。
 
-- The core model and each repo's `ontology/` definitions must be exportable
-  in an open format (Turtle/RDF) in addition to the native JSON, so they
-  can be imported by other tools without reverse-engineering.
-- Export is lossy by nature (bindings and learned content do not travel);
-  the export must state what it does not carry, not silently drop it.
-- Vendor accuracy figures are not comparable across products (undisclosed
-  benchmarks, unnamed baselines). Acceptance uses local trap samples with
-  explicit denominators (see `tests/fixtures/cross_examine/`), never
-  vendor-reported percentages.
+- **以后要做到，现在还没有工具：** 核心模型和各仓库 `ontology/` 里的定义，除了原生 JSON，还能导出成开放格式（Turtle/RDF），让其他工具不必逆向解析就能导入。
+- 导出必然会丢掉一部分内容（绑定和学到的内容带不走）。做导出时，必须说明没有带上什么，不能悄悄丢掉。
+- 各厂商公布的准确率不能互相比较（测试集不公开，对比基线不写明）。验收只用本地的陷阱样本，并写明分母（见 `tests/fixtures/cross_examine/`），绝不采用厂商公布的百分比。

@@ -1,0 +1,10 @@
+{
+  "name": "ontology-core",
+  "version": "0.4.0",
+  "description": "帮业务建本体、检查源数据表和人员对照表：先查资料，再写定义，最后用验收问题检查",
+  "author": {"name": "zhanglunet", "url": "https://github.com/zhanglunet"},
+  "homepage": "https://github.com/zhanglunet/ontology-core",
+  "repository": "https://github.com/zhanglunet/ontology-core",
+  "license": "MIT",
+  "keywords": ["ontology", "data-quality", "governance"]
+}

@@ -1,65 +1,38 @@
-# Enterprise (intranet) deployment: keeping the company dictionary
+# 企业（内网）部署：保管公司词典
 
-The public core is the published dictionary: grammar and common words. An
-enterprise keeps its own **internal supplement**: company concepts, the
-identity registry, alias/code tables, permission details, and real mappings.
-This spec describes how to store and run that supplement without forking the
-core and without leaking internal data into public repositories.
+公共核心好比公开出版的词典，收的是语法和常用词。企业另外保管自己的**内部增补本**：公司特有的概念、身份注册表、别名和编码表、权限细节，以及真实映射。本规范说明怎样存放和运行这份增补本，既不分叉核心，也不把内部数据泄露到公开仓库。
 
-## Three layers
+## 三层
 
-### 1. Core layer — pinned, read-only
+### 1. 核心层：固定版本，只读
 
-- Mirror ontology-core inside the intranet and pin a version (e.g. `v0.3.0`, see
-  `versioning.md`).
-- Upstream upgrades go through review like any dependency upgrade.
-- Never edit the core locally. A locally edited core forks the dictionary:
-  repositories stop agreeing on what concepts mean.
+- 在内网建一个 ontology-core 的镜像，并固定版本（例如 `v0.4.0`，见 `versioning.md`）。
+- 上游升级和其他依赖升级一样，要经过评审。
+- 绝不在本地改核心。改了就等于把词典分叉：各仓库对概念的含义不再一致。
 
-### 2. Enterprise overlay — the company dictionary (private, intranet Git)
+### 2. 企业私有层：公司词典（私有，放在内网 Git）
 
-The overlay is the asset worth protecting. It lives in a private intranet
-repository and contains:
+私有层是真正值得保护的资产。它放在内网的私有仓库里，包含：
 
-- **Enterprise extensions**: company-specific entities/relations, extending
-  the core under the same rules as any domain ontology.
-- **Identity registry**: chat ID / employee number / work email -> `Person`
-  ID, in the format of `identity.md`. The most sensitive and most valuable
-  table in the system.
-- **Alias and code tables**: rename history, legacy status spellings,
-  same-name disambiguation.
-- **data_scope details**: who may see what; sensitive-group lists.
-- **Real mappings**: entity -> table/API per repository.
-- **Live registry**: namespace endpoints and owners.
+- **企业扩展**：公司特有的实体和关系，扩展核心时遵守的规则与任何领域本体相同。
+- **身份注册表**：聊天账号、工号、工作邮箱 -> `Person` 编号，格式见 `identity.md`。这是整个系统里最敏感、也最有价值的一张表。
+- **别名和编码表**：改名历史、旧的状态写法、同名区分。
+- **`data_scope` 细节**：谁能看什么；敏感群名单。
+- **真实映射**：每个仓库的实体 -> 表或 API。
+- **现行注册表**：各命名空间的访问地址和负责人。
 
-Access is tiered: the identity registry is writable only by the governance
-group; each team edits only its own mappings. Every change is a reviewed PR
-with the same three gates in CI as public repositories.
+访问分级：身份注册表只有治理小组能写；各团队只改自己的映射。每次改动都是经过评审的 PR，在 CI 里过的三道门与公开仓库相同。
 
-### 3. Runtime layer — publish to the enterprise platform
+### 3. 运行层：发布到企业平台
 
-After review, the publish adapter (see `adapter.md`) syncs one way to the
-enterprise ontology platform, which serves query, inference, actions, and
-publishing to agent runtimes. Consumers (e.g. an intranet AI coworker) do
-not read dictionary files directly; they query a read-only ontology service
-or the platform, and write through typed capability contracts with review
-gates. Unresolvable references are flagged for human adjudication, never
-fabricated.
+评审通过后，发布适配器（见 `adapter.md`）单向同步到企业本体平台，由平台提供查询、推理和动作，并发布到智能体运行环境。使用方（例如内网 AI 同事）不直接读词典文件，而是查询只读的本体服务或平台；写入时走带类型、有评审关口的能力契约。解析不了的引用标出来交给人裁定，绝不编造。
 
-## Sync discipline
+## 同步纪律
 
-- Public -> intranet: one-way inflow, upgrades reviewed and pinned.
-- Intranet -> public: **never** flows back as-is. A genuinely generic
-  improvement is first desensitized into a fictional example, then proposed
-  as a PR to the public core.
-- Backup is Git history plus platform snapshots; ontology versions bind to
-  source snapshots and can roll back.
+- 公开 -> 内网：单向流入，升级要评审并固定版本。
+- 内网 -> 公开：**绝不**原样回流。确实通用的改进，先脱敏改写成虚构示例，再以 PR 提给公共核心。
+- 备份靠 Git 历史加平台快照；本体版本与源数据快照绑定，可以回滚。
 
-## One-codebase, two deployments
+## 一套代码，两种部署
 
-The same pattern as an agent that runs both publicly and on the intranet:
-one codebase, two deployment modes, private overlay for everything
-company-specific. Public mode uses fictional examples and desensitized
-tasks; intranet mode connects to the enterprise overlay and platform, data
-never leaves the intranet, and the governance pieces (identity, approval,
-audit, permission checks) are shared unchanged.
+这和一个智能体同时在公网和内网运行是同一种做法：一套代码、两种部署模式，公司特有的内容全部放在私有层。公开模式用虚构示例和脱敏任务；内网模式接企业私有层和平台，数据不出内网。治理部分（身份、审批、审计、权限检查）两边共用，不做改动。

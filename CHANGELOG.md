@@ -1,57 +1,89 @@
-# Changelog
+# 更新日志
 
-Version numbers are explained in `spec/versioning.md`.
+版本号的含义见 `spec/versioning.md`。
 
-## Unreleased
+## 未发布
 
-### Checks that can now fail or warn
+### 新增
 
-- Gate 1 blocks a column declared as a date if none of its values can be read as one, and warns (`date_as_text`) about a date column declared as text without `notes`.
+- 日期属性可以写 `not_before`，指明它不能早于哪个日期（`spec/manifest.md`）。旧版本的工具不认识这个键，会拦截；先升级固定的版本，再使用它。
+- 治理规范（`spec/governance.md`）新增三节：定义也有可见范围；起草人不能批准自己的草稿，改动不自动生效，超时不自动了结；定义要能带走。工具还不检查这些规则，要靠评审来看。导出 Turtle/RDF 是以后要做到的，现在没有工具。
 
-### Fixed
+### 现在可能拦截或告警的检查
 
-- Gate 1 no longer warns about empty columns without a name, or asks for the codes of columns that name a party, such as `甲方签约主体`.
+- 第一道门：核对行数时不再把合计行算进去。以前，一行合计会掩盖少导出的一条记录。
+- 第二道门：写了 `not_before` 的日期如果早于所指的日期，就拦截（`date_order`）。
+- 第二道门：带单位的数字列里有空白或负数时告警（`missing_value`、`negative_value`）。其他声明过的列有空白时只作提示，`string` 列除外。
+
+### 修复
+
+- 第二道门：负数按大小判断单位，零不再当成单位混用，改为告警（`zero_value`）。只因为这两种值而被拦截的数据，现在能通过。
+- 第二道门：`unit_anomaly` 和 `missing_id` 会说明是哪几行，`unit_anomaly` 还列出数值。
+
+### 变更
+
+- `spec/`、`CONTRIBUTING.md` 和本文件改为中文。翻译没有改动规则、文件格式和工具，各仓库不用做任何事。
+
+## 0.4.0 - 2026-12-29
+
+加入一个 skill，让智能体可以带你走完三道门；第一道门对日期查得更严。核心定义没有变化。
+
+### 新增
+
+- skill `skills/ontology/`，带智能体走完三道门；`.claude-plugin/` 用来把它连同工具一起装进 Claude Code。只运行工具的仓库不受影响。
+
+### 现在可能拦截或告警的检查
+
+- 第一道门：声明为日期的列，如果没有一个值能读成日期，就拦截；日期列声明成文本又没有写 `notes`，就告警（`date_as_text`）。
+
+### 修复
+
+- 第一道门不再对没有名字的空列告警，也不再要求说明 `甲方签约主体` 这类写明签约方的列有哪些编码。
+
+### 从 0.3.0 升级
+
+改固定的版本，再运行检查。只有第一道门可能报出新问题：如果它拦截了某个日期列，就把单纯的日期单独放一列，或者把该列声明为文本，并在 `notes` 里写明它装的是什么。`core_version` 可以在方便的时候再升到 `0.4.0`。
 
 ## 0.3.0 - 2026-12-28
 
-Adds the first of the gates in `spec/governance.md` as a tool. The core definitions are unchanged.
+把 `spec/governance.md` 里的第一道门做成了工具。核心定义没有变化。
 
-### Added
+### 新增
 
-- `tools/entry.py`, the entry gate (gate 1): checks source files against an inventory before anything is drafted (`spec/entry.md`). Nothing changes for repositories that do not run it. With `--counts-only` the report holds no names or cell values.
+- `tools/entry.py`，即入口检查（第一道门）：在起草任何内容之前，拿来源清单核对源文件（`spec/entry.md`）。不运行它的仓库不受影响。加 `--counts-only` 时，报告里没有名称，也没有单元格的值。
 
-### Fixed
+### 修复
 
-- Gate 2 no longer hides a table when a data directory holds, for example, both `memory.csv` and `memory.csv.json`.
+- 数据目录里同时有 `memory.csv` 和 `memory.csv.json` 这样的文件时，第二道门不再漏掉其中一张表。
 
-### Upgrading from 0.2.0
+### 从 0.2.0 升级
 
-Change the pin and run the checks; files written for 0.2.0 are accepted. Only a directory with such file names can get new findings. Raise `core_version` to `0.3.0` when it suits you.
+改固定的版本，再运行检查；为 0.2.0 写的文件可以直接用。只有目录里存在上面那种文件名时，才可能报出新问题。`core_version` 可以在方便的时候再升到 `0.3.0`。
 
-To start using gate 1, write a `sources.json` for your source files and run `tools/entry.py`. The gate recognizes status, amount and currency columns by name, so read its report as a minimum, not as proof that the material is explained.
+要开始用第一道门，先为源文件写一份 `sources.json`，再运行 `tools/entry.py`。这道门靠列名识别状态、金额和币种列，所以它的报告只是最低限度的检查，不能证明资料都已说明清楚。
 
 ## 0.2.0 - 2026-12-26
 
-The first tagged release.
+第一个打标签的正式版本。
 
-### Added
+### 新增
 
-- `model.json` attributes can declare `type`, `unit`, `unique` and `future`; gate 2 checks them under any column name (`spec/manifest.md`).
-- A relation accepts types that extend its target.
-- The three values of `core:Decision` `status` have written meanings. Compare them with your own codes: a question that was left open is `undecided`, not `pending`.
-- `coverage.unchecked_documents` in the gate 2 report.
-- A file written for an older minor version of the core is accepted.
+- `model.json` 的属性可以声明 `type`、`unit`、`unique` 和 `future`；不管列叫什么名字，第二道门都会按声明检查（`spec/manifest.md`）。
+- 关系接受扩展自目标类型的类型。
+- `core:Decision` 的 `status` 有三个值，现在都写明了含义。请和你自己的编码对照：讨论过但没有定下来的问题是 `undecided`，不是 `pending`。
+- 第二道门的报告里新增 `coverage.unchecked_documents`。
+- 为核心的较早次版本写的文件可以直接用。
 
-### Checks that can now fail or warn
+### 现在可能拦截或告警的检查
 
-- `validate.py` blocks: circular `extends`; an inherited attribute or relation that is redefined; code tables that lead to undeclared values; unknown keys in an attribute; numbers without a `unit` (use `"none"` if there is none).
-- Gate 2 blocks: load records that are incomplete, cannot be understood, or contain a job that did not succeed; amounts more than 1000 times above the median.
-- Gate 2 warns: `column_unchecked` for columns of a mapped table that no check looked at, `unparseable_number` for amounts it cannot read.
+- `validate.py` 会拦截：`extends` 成环；重新定义继承来的属性或关系；编码表指向没有声明的值；属性里有不认识的键；数字没有 `unit`（没有单位时写 `"none"`）。
+- 第二道门会拦截：载入记录不完整、看不懂，或者其中有任务没有成功；金额超过中位数 1000 倍。
+- 第二道门会告警：已映射的表里有哪项检查都没看过的列（`column_unchecked`）；有读不出来的金额（`unparseable_number`）。
 
-### Upgrading from 0.1.0
+### 从 0.1.0 升级
 
-Change the pin and run the checks. If they do not block, nothing else has to change; raise `core_version` to `0.2.0`. To clear `column_unchecked`, give the column a `type`, `enum` or `unique`.
+改固定的版本，再运行检查。如果没有拦截，其他都不用改，把 `core_version` 升到 `0.2.0` 即可。要消除 `column_unchecked`，给该列加上 `type`、`enum` 或 `unique`。
 
 ## 0.1.0
 
-Everything before 0.2.0. It was never tagged and its content changed over time, so the number alone does not say which commit is meant.
+0.2.0 之前的全部内容。它从来没有打过标签，内容也一直在变，所以只凭这个版本号无法确定是哪次提交。

@@ -1,15 +1,15 @@
-# Per-repository ontology directory
+# 各仓库的 ontology/ 目录
 
-Each participating repository carries an `ontology/` directory. Machine-readable files are JSON (canonical form; no YAML dependency for validation).
+每个参与的仓库都带一个 `ontology/` 目录。给机器读的文件用 JSON（规范格式；校验时不依赖 YAML）。
 
 ```text
 ontology/
-  manifest.json      # namespace, core version, owner, data_scope
-  model.json         # domain entities/relations (extend core, never redefine)
-  mappings.json      # entity <-> table/API/file mappings
-  capabilities.json  # outward capability contracts, typed with ontology concepts
-  aliases.json       # alias tables and code tables (renames, legacy spellings)
-  probes.json        # acceptance probe questions with expected answers
+  manifest.json      # 命名空间、核心版本、负责人、data_scope
+  model.json         # 领域实体和关系（扩展核心，绝不重新定义）
+  mappings.json      # 实体 <-> 表、API 或文件的映射
+  capabilities.json  # 对外的能力契约，用本体概念标注类型
+  aliases.json       # 别名表和编码表（改名、旧写法）
+  probes.json        # 验收问题和预期答案
 ```
 
 ## manifest.json
@@ -17,20 +17,20 @@ ontology/
 ```json
 {
   "namespace": "meeting",
-  "core_version": "0.3.0",
+  "core_version": "0.4.0",
   "owner": "meeting-agent",
   "data_scope": {"visibility": "participants_and_series_members"}
 }
 ```
 
-- `namespace`: short, stable, unique in the registry. Used in IDs: `urn:onto:meeting:Decision:...`
-- `core_version`: the core version this domain ontology was written for. A newer core of the same major version still reads it (see `versioning.md`).
-- `owner`: who reviews changes to this directory.
-- `data_scope`: who may see this domain's facts. Permissions travel with the source and are never widened downstream.
+- `namespace`：简短、稳定，在注册表里唯一。用在编号里：`urn:onto:meeting:Decision:...`
+- `core_version`：这份领域本体所依据的核心版本。主版本相同的较新核心仍然能读它（见 `versioning.md`）。
+- `owner`：谁来评审对这个目录的改动。
+- `data_scope`：谁能看这个领域的事实。权限跟着来源走，往下游绝不放宽。
 
 ## model.json
 
-Domain entities either extend a core entity or stand alone with relations to core/domain types:
+领域实体要么扩展一个核心实体，要么独立存在，用关系连到核心类型或领域类型：
 
 ```json
 {
@@ -42,25 +42,25 @@ Domain entities either extend a core entity or stand alone with relations to cor
 }
 ```
 
-`core:Decision` has a `status`. Its values mean:
+`core:Decision` 有一个 `status`，各个值的含义是：
 
-| status | meaning |
+| 状态 | 含义 |
 |---|---|
-| `decided` | The decision was made. |
-| `undecided` | The question was discussed and no decision was made. |
-| `pending` | It is not yet confirmed whether a decision was made, or what it was. |
+| `decided` | 已经作出决策。 |
+| `undecided` | 问题讨论过，但没有作出决策。 |
+| `pending` | 还没有确认是否作出了决策，或者决策的内容是什么。 |
 
-Compare meanings, not spellings, before mapping a source's own status codes. If a source uses `pending` for a question that was left open, it maps to `undecided`; copied unchanged it passes every check and says the wrong thing. An entry that is only a suggestion or an action item is not a decision.
+映射来源自己的状态码之前，要比较含义，不要比较拼写。如果某个来源用 `pending` 表示讨论后没有定下来的问题，它对应的是 `undecided`；原样照搬能通过所有检查，意思却是错的。只是建议或待办事项的条目，不是决策。
 
-Rules: no entity may reuse a core name; relation targets must resolve to a core type (`core:X`), a domain type, or `*`. `extends` names one type and may not go round in a circle.
+规则：实体不得与核心实体重名；关系的目标必须是核心类型（`core:X`）、领域类型或 `*`。`extends` 只写一个类型，而且不能绕成环。
 
-An entity may narrow what it inherits, for example by listing fewer `enum` values, setting `unique`, or pointing a relation at a type that extends the original target. It may not add values, change their meaning, allow future dates or repeated values that the original does not, or point the relation elsewhere.
+实体可以收窄继承来的内容，例如少列几个 `enum` 值、加上 `unique`，或者把关系指向扩展自原目标的类型。它不可以增加值、改变值的含义、允许原定义不允许的未来日期或重复值，也不可以把关系指向别处。
 
-A relation accepts its target type and every type that extends it. A type of another repository is reported as unverified, because only that repository knows what it extends.
+关系接受它的目标类型，以及所有扩展自该类型的类型。其他仓库的类型会报告为未核实，因为只有那个仓库知道它扩展自什么。
 
-### Attributes
+### 属性
 
-Say what an attribute holds, so that gate 2 can check it under any column name:
+写明属性装的是什么，这样不管列叫什么名字，第二道门都能检查：
 
 ```json
 {
@@ -68,31 +68,34 @@ Say what an attribute holds, so that gate 2 can check it under any column name:
     "contract_no": {"type": "string", "unique": true},
     "value": {"type": "number", "unit": "元"},
     "signed_on": {"type": "date"},
-    "due_on": {"type": "date", "future": true},
+    "due_on": {"type": "date", "future": true, "not_before": "signed_on"},
     "stage": {"enum": ["draft", "active", "closed"]}
   }
 }
 ```
 
-- `type`: `string`, `integer`, `number`, `boolean`, `date` or `datetime`. `string` means that any text is fine. Boolean cells are `true` or `false`.
-- `unit`: required for numbers. Values far from the rest are flagged as mixed units. Use `"none"` for a number without a unit, such as a count; it gets no such check.
-- `unique`: no two rows may have the same value.
-- `future`: dates after today are allowed, for planned dates. Otherwise they block.
-- `enum`: the allowed values. `meanings` and `notes` are for readers.
+- `type`：`string`、`integer`、`number`、`boolean`、`date` 或 `datetime`。`string` 表示任何文字都可以。布尔值的单元格写 `true` 或 `false`。
+- `unit`：数字必填。与其他值相差很远的值会被标为可能的单位混用，并列出是哪几行；它也可能只是一笔真实的小额，要由人确认。负数、零和空白各自告警。没有单位的数字（例如个数）写 `"none"`，不做这些检查，空白只作提示。
+- `unique`：任何两行的值都不能相同。
+- `future`：允许晚于今天的日期，用于计划日期。不写时，未来日期会拦截。
+- `not_before`：同一实体里另一个日期属性的名字，本日期不能早于它，早了就拦截。只比较到天，同一天可以。例如到货日期不能早于下单日期。
+- `enum`：允许的值。`meanings` 和 `notes` 是写给人看的。
 
-A column that none of these describes is reported as `column_unchecked`.
+除 `string` 外，声明过的列有空白时也会报告：带单位的数字告警，其他的只作提示（`info`）。报告里的行号从第一条记录算起，不含表头。
+
+以上几项都没有说明的列，会报告为 `column_unchecked`。
 
 ## mappings.json / aliases.json / probes.json
 
-- `mappings.json`: where each entity's facts come from (table, API, file). Every entity in `model.json` needs an entry. Real production mappings belong in a private overlay, not a public repo.
-- `aliases.json`: rename history and legacy code values, so normalization is deterministic and reviewable. Targets are either all stable IDs or all plain names. Two spellings that differ only in case or spacing must have the same target. `code_tables` lists legacy codes; all values of one table must be in the `enum` of one attribute. The tables are for the people and programs that prepare the data: gate 2 never converts a code, it blocks on it.
-- `probes.json`: questions the loaded ontology must answer, checked at the acceptance gate.
+- `mappings.json`：每个实体的事实从哪里来（表、API 或文件）。`model.json` 里的每个实体都要有一项。真实的生产映射应放在私有层，不放公开仓库。
+- `aliases.json`：改名历史和旧编码值，让归一是确定的、可以评审的。目标要么全是稳定编号，要么全是普通名称。只有大小写或空格不同的两种写法，目标必须相同。`code_tables` 列出旧编码；同一张编码表的所有值，必须都在某一个属性的 `enum` 里。这些表是给准备数据的人和程序用的：第二道门绝不转换编码，遇到旧编码就拦截。
+- `probes.json`：载入后的本体必须答得出的问题，在验收这道门检查。
 
-All six files are required. Use an empty `aliases` object if there is nothing to rename.
+六个文件都必须有。没有要改名的内容时，`aliases` 写成空对象。
 
-### Making probes executable
+### 让验收问题可以执行
 
-`tools/accept.py <data-dir> --ontology <ontology-dir>` runs the probes. A probe needs a `query` and an `answer` for that; `question` and `expect` say the same in words and are not executed.
+`tools/accept.py <数据目录> --ontology <ontology 目录>` 运行验收问题。要能运行，问题必须有 `query` 和 `answer`；`question` 和 `expect` 用文字表达同样的意思，不会执行。
 
 ```json
 {
@@ -106,19 +109,19 @@ All six files are required. Use an empty `aliases` object if there is nothing to
 }
 ```
 
-- `entity`: a type that `mappings.json` maps to a table. Only that table is searched.
-- `where` (optional): field to wanted value, or to a list of accepted values. All fields must match. IDs and relations are written as full stable IDs.
-- `return` (optional): the field to answer with; `id` if left out. Repeated values count once.
-- `follow` (optional): a relation from the entity to itself, such as `supersedes`. The result is the one matching fact and every fact the relation leads to, in that order.
-- `answer`: the exact list of values, or their number. Order matters only with `follow`. Use a number when the values must not be written down.
+- `entity`：`mappings.json` 里映射到表的一个类型。只查这一张表。
+- `where`（可选）：字段对应想要的值，或一组可接受的值。所有字段都要符合。编号和关系写成完整的稳定编号。
+- `return`（可选）：用哪个字段作答；不写就是 `id`。重复的值只算一次。
+- `follow`（可选）：从实体指向同类实体的关系，例如 `supersedes`。结果是符合条件的那一条事实，加上沿这个关系能到达的每一条事实，按此顺序排列。
+- `answer`：确切的一组值，或者值的个数。只有用了 `follow` 才看顺序。值不能写出来时，就写个数。
 
-The data is read as in gate 2: one value per cell, columns named by `mappings.json`. Every fact in a result must carry the fact envelope. Rows left out because a field is blank or unresolved are listed under `notes`.
+数据的读法与第二道门相同：每个单元格一个值，列名按 `mappings.json`。结果里的每条事实都必须带有事实必带字段。因为某个字段空白或没有解析而略过的行，列在 `notes` 里。
 
-The validator accepts a probe without a `query`, and says so; the acceptance gate blocks on it. Answers about real data belong in a private overlay: pass that file with `--probes`.
+校验器接受没有 `query` 的问题，但会说明这一点；验收这道门会拦截它。真实数据的答案应放在私有层：用 `--probes` 传入那个文件。
 
-### Telling gate 2 how to read the data
+### 告诉第二道门怎么读数据
 
-`tools/cross_examine.py --ontology` checks source data against the model. For that, a mapping names the exported table and the columns that differ from the ontology's own names:
+`tools/cross_examine.py --ontology` 对照模型检查源数据。为此，映射里要写明导出的表，以及与本体名称不同的列：
 
 ```json
 {
@@ -139,8 +142,8 @@ The validator accepts a probe without a `query`, and says so; the acceptance gat
 }
 ```
 
-- `table`: the file name without its extension (`notes.csv`, `notes.json` or `notes.jsonl`). An entity without a table is reported as unchecked.
-- `fields`: ontology field to source column. A field left out has the same name in the source. The fields are `id`, the four fact-envelope fields (`evidence`, `recorded_at`, `version`, `data_scope`), and the entity's attributes and relations.
-- `<relation>_ref`: the column that keeps the raw text of an unresolved reference (see `ids.md`).
-- `blank_means`: what an empty envelope value stands for. Without it, an empty value blocks.
-- `core:<Type>`: maps a core entity to a table, such as an identity registry export. References to a type without such a table are reported as unverified, not as linked.
+- `table`：不带扩展名的文件名（`notes.csv`、`notes.json` 或 `notes.jsonl`）。没有写表的实体会报告为未检查。
+- `fields`：本体字段对应的源列。没有写的字段，表示它在源数据里同名。字段包括 `id`、四个事实必带字段（`evidence`、`recorded_at`、`version`、`data_scope`），以及该实体的属性和关系。
+- `<relation>_ref`：保留未解析引用原文的列（见 `ids.md`）。
+- `blank_means`：事实必带字段为空时代表什么。不写时，空值会拦截。
+- `core:<Type>`：把核心实体映射到一张表，例如身份注册表的导出。如果某个类型没有这样的表，对它的引用会报告为未核实，不算已链接。

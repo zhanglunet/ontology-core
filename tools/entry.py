@@ -255,16 +255,20 @@ class EntryCheck:
             self.add("row_count_unverified", "warn",
                      f"{fn}: {len(rows)} row(s) read; without rows, the count at the source, "
                      "a truncated export goes unnoticed", file=fn)
-        elif count is not None and count != len(rows):
+        # A total row must not make up for a record the export left out.
+        totals = [n for n, r in enumerate(rows, 1) if is_total(r)]
+        records = len(rows) - len(totals)
+        if count is not None and count != records:
             self.add("row_count_mismatch", "block",
-                     f"{fn}: {len(rows)} row(s) read, the source has {count}", file=fn)
+                     f"{fn}: {records} row(s) read"
+                     + (f" besides {len(totals)} total row(s)" if totals else "")
+                     + f", the source has {count}", file=fn)
         if not rows:
             return
         absent = [c for c in columns if c not in rows[0]]
         if absent:
             self.add("missing_column", "block",
                      f"{fn}: declared but not in the file: {absent}", file=fn, columns=absent)
-        totals = [n for n, r in enumerate(rows, 1) if is_total(r)]
         if totals:
             self.add("total_row", "block",
                      f"{fn}: {len(totals)} row(s) are totals, not records, rows {totals[:5]}; "

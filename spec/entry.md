@@ -1,12 +1,12 @@
-# Source inventory and entry gate
+# 来源清单与入口检查
 
-Gate 1 runs before anything is drafted. It asks whether the source material is complete and explained; whether the data in it is right is for gate 2.
+第一道门在起草任何内容之前运行。它查的是源资料齐不齐、有没有说明清楚；资料里的数据对不对，由第二道门来查。
 
 ```bash
-python3 tools/entry.py <data-dir> --inventory <sources.json>
+python3 tools/entry.py <数据目录> --inventory <sources.json>
 ```
 
-`<data-dir>` is the flat directory that gate 2 reads later: tables as CSV, JSON or JSONL, documents as Markdown, all in UTF-8. Convert other formats first and name the original in `origin`. The inventory stays outside that directory. For real sources it belongs in a private overlay.
+`<数据目录>` 就是之后第二道门要读的那个平铺目录：表格用 CSV、JSON 或 JSONL，文档用 Markdown，一律 UTF-8。其他格式先转换，并在 `origin` 里写明原件。清单放在这个目录外面。真实资料的清单应放在私有层。
 
 ## sources.json
 
@@ -36,43 +36,43 @@ python3 tools/entry.py <data-dir> --inventory <sources.json>
 }
 ```
 
-- `data_scopes`: every scope in use, with who may see it. A source may only name one of these.
-- `sources`: one entry per file, by file name.
-  - `origin`: the system or person it comes from.
-  - `rows` (tables): the count at the source, not in the export. It is what reveals a truncated export. Without it the gate warns.
-  - `columns` (tables): what each column holds, with the attribute keys of `model.json` (see `manifest.md`), so that a declaration can be carried over. `code_table` names a table below for legacy codes; without an `enum`, the values it leads to are the current ones.
-  - `effective_from` (documents): the day from which the document applies, as `YYYY-MM-DD`.
-- `not_included` (optional): sources known to exist but not provided, with the reason.
-- `aliases`, `code_tables`: the seeds of `aliases.json`, in its format. Write `{}` if there are none; left out, nobody can tell whether they were forgotten.
-- `notes`: allowed at the top level and in each source.
+- `data_scopes`：用到的每种权限范围，以及各自谁能看。来源只能填这里登记过的范围。
+- `sources`：每个文件一项，以文件名为键。
+  - `origin`：来自哪个系统或哪个人。
+  - `rows`（表格）：源系统里的行数，不是导出文件的行数。导出不完整，就靠它发现。不写会告警。
+  - `columns`（表格）：每列装的是什么，用的键与 `model.json` 的属性相同（见 `manifest.md`），声明可以直接搬过去。`code_table` 指向下面的一张旧编码表；没有写 `enum` 时，编码表指向的值就是当前有效的值。
+  - `effective_from`（文档）：文档从哪天起适用，写成 `YYYY-MM-DD`。
+- `not_included`（可选）：已知存在但没有提供的来源，以及原因。
+- `aliases`、`code_tables`：`aliases.json` 的初始内容，格式与它相同。没有就写 `{}`；如果省略，没人能判断是不是忘了写。
+- `notes`：可以写在最外层，也可以写在每个来源里。
 
-## Findings
+## 检查结果
 
-The report has the same form as gate 2. Exit code 1 means that something blocks.
+报告的格式与第二道门相同。退出码 1 表示有拦截项。
 
-| Blocks | Warns |
+| 拦截 | 告警 |
 |---|---|
-| a file that is not listed, or listed but absent | known gaps in `not_included`; hidden files |
-| a file that cannot be read in full, or a document without text | a table without rows, or without `rows` |
-| a row count that differs from `rows` | legacy codes that must be translated before gate 2 |
-| no `origin`; a `data_scope` that is missing or not registered | a column that nothing describes |
-| a column with numbers and no declaration; a number without `unit` | some values of a declared date that cannot be read |
-| a status-like column without `enum` or `code_table`, even if it has a `type` (a boolean or a number with a unit is fine); a code that neither explains | a document that is not in effect yet |
-| values that do not fit the declared type; a declared column that is absent | documents that disagree and whose dates do not settle it |
-| an amount column declared as text although it holds numbers | amounts such as `35.5万` in any other column declared as text |
-| a currency column that differs from the unit of an amount in the same table | a column declared as text that holds at most five values, used again and again, unless its name ends in `id`, `no`, `编号`, `名称`, `姓名`, `主体` or `name`: they may be codes. An `enum`, a `code_table` or `notes` on the column settles it |
-| a total row (`合计`, `Total`) among the records | a date column (`签约日期`, `order_date`) declared as text, unless its `notes` say what it holds |
-| a declared date of which no value can be read | |
-| no `effective_from` | |
+| 文件没有列入清单，或列入了却不存在 | `not_included` 里的已知缺口；隐藏文件 |
+| 文件不能完整读出，或文档没有文字 | 表没有数据行，或没有写 `rows` |
+| 行数与 `rows` 不一致（合计行不算在内） | 旧编码，过第二道门之前必须转换 |
+| 没有 `origin`；`data_scope` 没写或没有登记 | 某列没有任何说明 |
+| 某列有数字却没有声明；数字没有 `unit` | 声明为日期的列，有一部分值读不出来 |
+| 像状态的列既没有 `enum` 也没有 `code_table`，即使写了 `type` 也拦截（布尔值或带单位的数字除外）；某个编码在这两处都找不到说明 | 文档还没有生效 |
+| 值与声明的类型不符；声明了的列不存在 | 文档互相矛盾，而且靠日期分不出以哪份为准 |
+| 金额列装的是数字，却声明为文本 | 其他声明为文本的列里出现 `35.5万` 这样的金额 |
+| 币种列与同一张表里金额的单位不一致 | 声明为文本的列最多只有五种取值，而且反复出现：它们可能是编码。列名以 `id`、`no`、`编号`、`名称`、`姓名`、`主体` 或 `name` 结尾的除外。给该列写上 `enum`、`code_table` 或 `notes` 即可消除 |
+| 记录里混着合计行（`合计`、`Total`） | 日期列（`签约日期`、`order_date`）声明为文本，而且 `notes` 没有写明它装的是什么 |
+| 声明为日期的列，没有一个值能读出来 | |
+| 没有 `effective_from` | |
 
-Status-like, amount, currency and date columns are recognized by the last word of their name, such as `合同状态` or `order_status`. If one table holds amounts in several currencies, split them, or give a unit that points to the currency column, such as `见币种`.
+状态、金额、币种和日期列，靠列名的最后一个词识别，例如 `合同状态` 或 `order_status`。如果一张表里的金额有几种币种，就拆成几张表，或者把单位写成指向币种列的说明，例如 `见币种`。
 
-Where documents disagree on a policy figure that gate 2 recognizes, `policy_by_date` names the value in effect. `number_as_text` lists columns that hold only numbers but are declared as text.
+文档之间对第二道门认得的某个制度数字说法不一时，`policy_by_date` 给出当前生效的值。`number_as_text` 列出只装数字却声明为文本的列。
 
-`unique` and `future` are accepted but not checked here; gate 2 does that once they are in `model.json`.
+`unique`、`future` 和 `not_before` 可以写，但这里不检查；它们写进 `model.json` 之后，由第二道门检查。`not_before` 在这里写列名，搬到 `model.json` 时要改成属性名。
 
-`coverage.files` gives the SHA-256 and row count of every file read. Keep the report with the draft: it says which snapshot the draft is based on.
+`coverage.files` 给出读过的每个文件的 SHA-256 和行数。请把报告和草稿放在一起保存：它说明草稿依据的是哪一份快照。
 
-## Sharing a report
+## 分享报告
 
-The report quotes cells, file names and column names. For material that must stay on one machine, run the gate there with `--counts-only` and share that output instead. It holds only the kind and severity of each finding, the position of the file (in name order, hidden files left out) and of the column, and counts. It leaves out hashes and the text of errors. Positions count from 1.
+报告会引用单元格内容、文件名和列名。如果资料只能留在某一台机器上，就在那台机器上加 `--counts-only` 运行这道门，只分享这份输出。它只包含每个问题的类型和严重程度、文件的位置（按文件名排序，隐藏文件不计）和列的位置，以及数量，不含哈希值和错误原文。位置从 1 开始数。

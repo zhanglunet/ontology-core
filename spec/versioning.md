@@ -1,35 +1,35 @@
-# Versions and releases
+# 版本与发布
 
-The repository has one version number, `version` in `core/core.json`. It covers the core, the file formats in `spec/` and the tools. `CHANGELOG.md` says what each version changed.
+本仓库只有一个版本号，就是 `core/core.json` 里的 `version`。它涵盖核心、`spec/` 里的文件格式和各个工具。每个版本改了什么，见 `CHANGELOG.md`。
 
-| Part | Goes up when | Example |
+| 位 | 什么时候升 | 例子 |
 |---|---|---|
-| major | a concept is removed or changes its meaning, or files in an existing format can no longer be read | an entity is renamed |
-| minor | something is added: an entity, a relation, a field, a check | a new attribute type |
-| patch | a tool or text is corrected, with nothing new to declare | a wrong finding is fixed |
+| 主版本 | 删除了概念或改变了概念的含义，或者现有格式的文件不能再读 | 实体改名 |
+| 次版本 | 新增了东西：实体、关系、字段或检查 | 新的属性类型 |
+| 修订号 | 修正工具或文字，没有新的东西要声明 | 修好一条误报 |
 
-A minor or patch version may find problems that earlier versions missed, so a check that used to pass can fail after an upgrade. The changelog lists these cases. A major version comes with a migration path.
+次版本和修订版本可能查出以前版本漏掉的问题，所以原来能通过的检查，升级后可能不通过。更新日志会列出这些情况。主版本会附带迁移办法。
 
-## What `core_version` means
+## `core_version` 的含义
 
-`core_version` in `manifest.json` and in the identity registry is the version the file was written for.
+`manifest.json` 和身份注册表里的 `core_version`，是写这份文件时所依据的版本。
 
-- An older version of the same major version is accepted; `validate.py` prints a note.
-- A newer version, or another major version, blocks.
+- 主版本相同、版本较旧的，可以接受；`validate.py` 会打印一条提示。
+- 版本较新的，或主版本不同的，会拦截。
 
-Repositories that share data therefore do not have to upgrade on the same day. Move to a newer core first, then raise `core_version`: once a file declares the newer version, an older core refuses it.
+所以，共享数据的仓库不必在同一天升级。先换到新的核心，再升 `core_version`：文件一旦声明了新版本，旧的核心就会拒绝它。
 
-## Pinning and upgrading
+## 固定版本与升级
 
-Pin the commit of a release and name its version next to it. A tag can be moved, a commit cannot.
+固定到发布版本的提交，并在旁边写上版本号。标签可以移动，提交不能。
 
 ```yaml
-ref: <commit of the release> # v0.3.0
+ref: <发布版本的提交编号> # v0.4.0
 ```
 
-To upgrade: read the changelog from your version on, change the pin, run the checks, fix what they report, then raise `core_version`.
+升级步骤：从你现在的版本起往后读更新日志，改固定的版本，运行检查，修好报告的问题，最后升 `core_version`。
 
-## Making a release
+## 发布新版本
 
-1. In a pull request, set `version` in `core/core.json` and turn "Unreleased" in `CHANGELOG.md` into that version with its date. A test compares the two.
-2. After the merge, tag the merge commit `v<version>` and publish a GitHub release with the changelog section. Never move or reuse a tag.
+1. 在一个 PR 里，设置 `core/core.json` 的 `version`，并把 `CHANGELOG.md` 里的“未发布”改成这个版本号和日期。`.claude-plugin/plugin.json` 和 `skills/ontology/SKILL.md` 也设成同一个版本。测试会核对它们。
+2. 合并后，给合并提交打上标签 `v<版本号>`，并用更新日志里的对应一节发布 GitHub Release。标签绝不移动，也绝不重复使用。
