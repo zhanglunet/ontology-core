@@ -1,30 +1,30 @@
-# Platform publish adapter
+# 平台发布适配器
 
-An enterprise ontology platform (hosting, query, inference, actions, publishing to agent runtimes and chat) is the **runtime**, not the source of truth.
+企业本体平台负责托管、查询、推理、动作，以及发布到智能体运行环境和聊天工具。它是**运行环境**，不是事实来源。
 
 ```text
-repos (ontology/ dirs) --PR review + CI gates--> publish adapter --one-way sync--> platform runtime
-        ^                                                                               |
-        +-------------------- feedback as issues / PRs ---------------------------------+
+各仓库的 ontology/ 目录 --PR 评审 + CI 检查--> 发布适配器 --单向同步--> 平台运行环境
+        ^                                                                    |
+        +------------------------ 以 issue / PR 反馈 ------------------------+
 ```
 
-- **Git is the source of truth.** Models change in repositories, reviewed as PRs, checked by the three gates in CI.
-- **One-way publish.** After gates pass, the adapter converts model + mappings into the platform's import format/API and pushes. Nobody edits the model in the platform UI; two-sided editing guarantees drift.
-- **Feedback returns as issues/PRs.** Violations and probe failures found on the platform are fixed in the repo and republished.
-- **Data does not move.** The platform reads through connectors or read-only views; permission checks happen at the source under `data_scope`. No direct production-database access for model building; use desensitized samples or read-only views with a registered scope.
-- **Identity mapping** (platform SSO account <-> `Person` ID) lives in a private overlay, never in a public repo.
+- **Git 是事实来源。** 模型在仓库里修改，以 PR 评审，由 CI 里的三道门检查。
+- **单向发布。** 三道门都通过后，适配器把模型和映射转换成平台的导入格式或 API 调用，再推送过去。任何人都不在平台界面上改模型；两边都能改，就一定会走样。
+- **反馈以 issue 或 PR 回到仓库。** 平台上发现的违规和验收问题答错，都在仓库里修好，再重新发布。
+- **数据不搬家。** 平台通过连接器或只读视图读取数据；权限检查在数据源按 `data_scope` 执行。建模时不直接访问生产数据库，只用脱敏样本，或已登记 `data_scope` 的只读视图。
+- **身份映射**（平台单点登录账号 <-> `Person` 编号）放在私有层，绝不放进公开仓库。
 
-## Adapter capability checklist
+## 适配器能力核对表
 
-Before committing to a platform, verify each item; a UI-only platform without import/export forces manual rebuilding per repository and federation cannot land.
+选定平台之前逐项核实。如果平台只能在界面上操作，不能导入导出，每个仓库都得手工重建一遍，联邦式就落不了地。
 
-1. Model import/export (API or file)
-2. Version management and rollback
-3. Permission model / data_scope enforcement
-4. Inference (推演)
-5. Actions / functions
-6. Natural-language query over the ontology (问数)
-7. Evaluation / probe runs (测评)
-8. Publish to agent runtimes
-9. Chat integration
-10. SSO identity integration
+1. 模型导入导出（API 或文件）
+2. 版本管理与回滚
+3. 权限模型，能执行 `data_scope`
+4. 推演（inference）
+5. 动作与函数
+6. 用自然语言查询本体（问数）
+7. 测评，运行验收问题
+8. 发布到智能体运行环境
+9. 接入聊天工具
+10. 接入单点登录身份

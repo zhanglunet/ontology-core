@@ -1,11 +1,11 @@
-# Contributing
+# 贡献指南
 
-- Core changes are constitutional: adding entities/relations is a minor version; changing meaning or removing concepts is a major version with a migration path and redirects. Core PRs need review from at least two consuming repositories.
-- Changes to `core/`, `spec/` or `tools/` that a consuming repository would notice get a line under "Unreleased" in `CHANGELOG.md`. Releases follow `spec/versioning.md`.
-- Domain ontologies live in their own repositories (`ontology/` directory); this repo holds only the shared core, specs, validator, and fictional examples.
-- No real names, company-internal mappings, production schemas, or identity lists in this repo. Examples are fictional.
-- `site/` is the public website, one static page without a build step. Merging to `main` publishes it to <https://ontology-core.pages.dev> through Cloudflare Pages. `tests/test_site.py` fails when the page no longer matches the version, the core entities, the example files or the demo result; update the page in the same pull request.
-- Run before submitting:
+- 改核心等于改宪法：新增实体或关系，升次版本；改变概念的含义或删除概念，升主版本，并给出迁移办法和重定向。核心的 PR 至少要有两个使用方仓库参与评审。
+- 对 `core/`、`spec/` 或 `tools/` 的改动，只要使用方仓库会察觉到，就在 `CHANGELOG.md` 的“未发布”下写一行。发布按 `spec/versioning.md` 进行。
+- 领域本体放在各自的仓库里（`ontology/` 目录）；本仓库只放共享核心、规范、校验器和虚构示例。
+- 本仓库不放真实姓名和名称、公司内部映射、生产环境的表结构或身份名单。示例全部虚构。
+- `site/` 是公开的官网，只有一个静态页面，不需要构建。合并到 `main` 后，会通过 Cloudflare Pages 发布到 <https://ontology-core.pages.dev>。页面与版本号、核心实体、示例文件或演示结果对不上时，`tests/test_site.py` 会失败；请在同一个 PR 里更新页面。
+- 提交前运行：
 
 ```bash
 python3 tools/validate.py examples/fictional-meeting/ontology

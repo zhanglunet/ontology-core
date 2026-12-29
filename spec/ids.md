@@ -1,6 +1,6 @@
-# Stable IDs and identity resolution
+# 稳定编号与身份归一
 
-## ID format
+## 编号格式
 
 ```text
 urn:onto:<namespace>:<Type>:<local-id>
@@ -8,24 +8,24 @@ urn:onto:meeting:Decision:20261222-003
 urn:onto:core:Person:p-000123
 ```
 
-- IDs are published once and never reused or redefined. Merges and splits keep redirect records.
-- Cross-repository references use IDs, never names. Names change (renamed departments), collide (same-name customers), and drift (suffix variants); IDs do not.
+- 编号只发布一次，绝不重复使用，也绝不重新定义。合并和拆分都保留重定向记录。
+- 跨仓库引用用编号，绝不用名称。名称会变（部门改名）、会撞（客户同名）、会走样（后缀写法不同），编号不会。
 
-## Identity resolution
+## 身份归一
 
-The same real-world entity often has several identifiers (e.g. a person: chat ID, employee number, work email). An identity registry maps all of them to one `Person` ID. The same applies to customers and projects. Its format and tool are described in `identity.md`.
+现实中的同一个实体往往有好几个标识（例如一个人有聊天账号、工号和工作邮箱）。身份注册表把它们都对应到同一个 `Person` 编号。客户和项目也一样。注册表的格式和工具见 `identity.md`。
 
-- Resolution is deterministic and rule-based; conflicts go to a human adjudication list.
-- This is deliberately **not** left to an agent's judgment: field tests with dirty data show normalization and adjudication are exactly where drafting agents fail silently.
-- Unresolved references keep their raw value (`*_ref`) and are reported with a link rate and denominator (linked / should-link). Never fabricate a link, never silently drop the raw value.
+- 归一是确定性的、按规则进行的；冲突进入人工裁定清单。
+- 这件事有意**不**交给智能体判断：用脏数据做的实地测试表明，负责起草的智能体恰恰是在归一和裁定上出错而不声张。
+- 解析不了的引用保留原值（`*_ref`），并报告链接率和分母（已链接数 / 应链接数）。绝不编造链接，也绝不悄悄丢掉原值。
 
-- An ID that is well formed but missing from the registry is an orphan. If there is no registry to check against, the reference is unverified. Neither counts as linked.
-- Rows that carry neither an ID nor a raw value are outside the denominator, so their number is reported next to the rate.
+- 编号格式正确但注册表里没有，就是孤儿引用。如果没有注册表可以核对，这个引用算未核实。两种都不算已链接。
+- 既没有编号也没有原值的行，不计入分母，所以要在链接率旁边另外报告它们的数量。
 
-## Link-rate thresholds
+## 链接率阈值
 
-| Link rate | Verdict |
+| 链接率 | 结论 |
 |---|---|
-| < 50% | block |
-| 50%–80% | warn, human adjudication |
-| > 80% | report |
+| < 50% | 拦截 |
+| 50%–80% | 告警，由人裁定 |
+| > 80% | 报告 |
