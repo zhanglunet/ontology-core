@@ -84,7 +84,8 @@ footer{margin-top:60px;padding-top:16px;border-top:2px solid var(--ink);font-siz
     <h1>ontology-core<small>让多个系统对同一件事说同一种话</small></h1>
     <p class="lead">同一个客户，在销售表里叫简称，在合同里叫全称，在工单里只剩一个编号。智能体读到这些数据，往往不报错，直接答错。ontology-core 提供<b>一份共享的核心本体</b>、<b>稳定编号</b>和<b>三道检查</b>，把这类错误在上线之前标出来。</p>
     <div class="btns">
-      <a class="btn main" href="#start">五分钟跑一遍</a>
+      <a class="btn main" href="#skill">安装 skill</a>
+      <a class="btn" href="#start">五分钟跑一遍</a>
       <a class="btn" href="#demo">看它查出什么</a>
       <a class="btn" href="https://github.com/zhanglunet/ontology-core">GitHub 仓库</a>
     </div>
@@ -107,14 +108,14 @@ footer{margin-top:60px;padding-top:16px;border-top:2px solid var(--ink);font-siz
   </figure>
 </header>
 
-<nav aria-label="本页目录"><a href="#what">定位</a><a href="#why">为什么</a><a href="#flow">全景</a><a href="#core">核心实体</a><a href="#fact">事实</a><a href="#gates">三道门</a><a href="#demo">演示</a><a href="#identity">身份</a><a href="#start">上手</a><a href="#adopt">接入</a><a href="#tools">命令</a><a href="#limits">边界</a><a href="#faq">常见问题</a><a href="#log">版本</a></nav>
+<nav aria-label="本页目录"><a href="#what">定位</a><a href="#why">为什么</a><a href="#flow">全景</a><a href="#core">核心实体</a><a href="#fact">事实</a><a href="#gates">三道门</a><a href="#demo">演示</a><a href="#identity">身份</a><a href="#skill">安装 skill</a><a href="#start">上手</a><a href="#adopt">接入</a><a href="#tools">命令</a><a href="#limits">边界</a><a href="#faq">常见问题</a><a href="#log">版本</a></nav>
 
 <main>
 <section id="what">
 <h2>它是什么，给谁用</h2>
 <p class="sub">本体就是一份说清楚“业务里有哪些东西、它们怎么关联、依据在哪、谁能看”的定义。这里放的是所有仓库共用的那一部分。</p>
 <div class="grid g3">
-  <div class="card"><h3>是什么</h3><p>一套定义、一组格式规范和五个检查命令。定义是 JSON，规范是 Markdown，命令是 Python 脚本。</p></div>
+  <div class="card"><h3>是什么</h3><p>一套定义、一组格式规范、五个检查命令，以及一个让智能体照着做的 skill。</p></div>
   <div class="card"><h3>给谁</h3><p>有好几个系统要互相引用数据的团队，尤其是打算让智能体读这些数据的团队。</p></div>
   <div class="card"><h3>不做什么</h3><p>不存你的数据，不提供查询服务，也不是平台。查询、推理和动作由你自己的平台负责。</p></div>
 </div>
@@ -219,9 +220,27 @@ footer{margin-top:60px;padding-top:16px;border-top:2px solid var(--ink);font-siz
 <p class="sub" style="margin-top:12px">真实的注册表含有姓名和账号，应该放在你自己的私有仓库里，不要放进公开仓库。</p>
 </section>
 
+<section id="skill">
+<h2>在 Claude 里直接说要做什么</h2>
+<p class="sub">装好名为 <code>ontology</code> 的 skill，就不用记命令。它按三道门的顺序做，拿不准的列出来请你定。</p>
+<div class="grid g3" style="margin-bottom:14px">
+  <div class="card"><h3>“帮这个业务建本体”</h3><p>先定验收问题，再查资料、起草定义、质证数据，最后验收。</p></div>
+  <div class="card"><h3>“检查这张表”</h3><p>查重复、单位混用、看不懂的状态码和日期，并说明哪些列没查到。</p></div>
+  <div class="card"><h3>“这个名字对应谁”</h3><p>查人员对照表。有重名时列出候选，不替你挑。</p></div>
+</div>
+<div class="grid g2">
+  <div><h3>Claude Code</h3><p class="sub" style="margin-bottom:10px">依次输入两行，检查工具会一起装好。</p>
+  <div class="code"><button class="copy" type="button">复制</button><pre tabindex="0"><code>/plugin marketplace add zhanglunet/ontology-core
+/plugin install ontology-core@ontology-core</code></pre></div></div>
+  <div><h3>Codex、Cursor 等其他工具</h3><p class="sub" style="margin-bottom:10px">第一次使用时从 GitHub 下载检查工具，需要 Git 和网络。</p>
+  <div class="code"><button class="copy" type="button">复制</button><pre tabindex="0"><code>npx skills add zhanglunet/ontology-core</code></pre></div></div>
+</div>
+<p class="sub" style="margin-top:12px">两种方式都需要 Python 3。在 Claude Code 里，如果说完没有自动用上，输入 <code>/ontology-core:ontology</code>。做法全文见 <a href="https://github.com/zhanglunet/ontology-core/blob/main/skills/ontology/SKILL.md">SKILL.md</a>。</p>
+</section>
+
 <section id="start">
 <h2>五分钟跑一遍</h2>
-<p class="sub">需要 Git 和 Python 3，不用安装别的。以下命令用的都是仓库自带的虚构示例。</p>
+<p class="sub">想自己运行命令，从这里开始。需要 Git 和 Python 3，不用安装别的。以下命令用的都是仓库自带的虚构示例。</p>
 <div class="code"><button class="copy" type="button">复制</button><pre tabindex="0"><code>git clone https://github.com/zhanglunet/ontology-core.git
 cd ontology-core
 
