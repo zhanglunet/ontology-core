@@ -620,6 +620,8 @@ class DeclaredChecksTest(unittest.TestCase):
                 (amount, plain + [-100000], {"negative_value": "warn"}),
                 (amount, plain + [-18.6], {"negative_value": "warn", "unit_anomaly": "block"}),
                 (amount, plain + [0], {"zero_value": "warn"}),
+                (amount, [0] * 6 + [100] * 4, {"zero_value": "warn"}),
+                (amount, [0, 100], {"zero_value": "warn", "unit_unchecked": "warn"}),
                 (amount, plain + [""], {"missing_value": "warn"}),
                 (amount, plain + ["18.6万"], {"invalid_value": "block"}),
                 (amount, plain + ["nan"], {"invalid_value": "block"}),

@@ -324,6 +324,8 @@ def check_unit_anomaly(tables, out, covered, declared=None, typed=()):
                     table=tname, column=col, count=len(unreadable)))
             report_amounts(tname, col, [(n, v) for n, v in numbers if v < 0], len(vals),
                            "negative_value", "warn", "negative (a refund, or a mistake)", out)
+            report_amounts(tname, col, [(n, v) for n, v in numbers if v == 0], len(vals),
+                           "zero_value", "warn", "zero", out)
             if len(vals) < 10:
                 if vals and is_declared:
                     out.append(finding(
@@ -333,9 +335,6 @@ def check_unit_anomaly(tables, out, covered, declared=None, typed=()):
                 continue
             covered[tname].add(col)
             med = statistics.median(vals)
-            # Zero is zero in any unit.
-            report_amounts(tname, col, [(n, v) for n, v in numbers if v == 0 < med], len(vals),
-                           "zero_value", "warn", "zero", out)
             report_amounts(tname, col, [(n, v) for n, v in numbers if 0 < abs(v) < med / 100],
                            len(vals), "unit_anomaly", "block",
                            f">100x below median {med:g} (mixed units, e.g. 万元 vs 元, or "
