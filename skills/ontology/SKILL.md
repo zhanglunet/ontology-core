@@ -14,8 +14,8 @@ description: 用 ontology-core 为业务建本体，或检查数据表、人员�
 ```bash
 CORE="${CLAUDE_PLUGIN_ROOT}"
 if [ ! -f "$CORE/tools/entry.py" ]; then
-  CORE="$HOME/.cache/ontology-core/v0.3.0"
-  [ -f "$CORE/tools/entry.py" ] || git -c advice.detachedHead=false clone -q --depth 1 --branch v0.3.0 https://github.com/zhanglunet/ontology-core "$CORE"
+  CORE="$HOME/.cache/ontology-core/v0.4.0"
+  [ -f "$CORE/tools/entry.py" ] || git -c advice.detachedHead=false clone -q --depth 1 --branch v0.4.0 https://github.com/zhanglunet/ontology-core "$CORE"
 fi
 ls "$CORE/tools" && echo "CORE=$CORE"
 ```

@@ -10,7 +10,7 @@ core and without leaking internal data into public repositories.
 
 ### 1. Core layer — pinned, read-only
 
-- Mirror ontology-core inside the intranet and pin a version (e.g. `v0.3.0`, see
+- Mirror ontology-core inside the intranet and pin a version (e.g. `v0.4.0`, see
   `versioning.md`).
 - Upstream upgrades go through review like any dependency upgrade.
 - Never edit the core locally. A locally edited core forks the dictionary:

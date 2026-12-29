@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 915 744" role="img" aria-labelledby="t d">
+<title id="t">ontology-core 架构图</title>
+<desc id="d">公共核心提供实体、规范、检查命令和 skill。各业务仓库引用固定版本，保留自己的领域本体、数据和权限，用稳定编号互相关联，真实名称放在私有仓库。上线前依次经过入口、起草、质证、发布、验收，然后投入使用。使用中发现的问题以 issue 或 PR 回到仓库。</desc>
+<defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 10 5 0 10z" fill="#625e56"/></marker></defs>
+<style>
+text{font:15px "PingFang SC","Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;fill:#1c1b19;text-anchor:middle}
+.h{font-weight:700;font-size:16px}.s,.n{fill:#625e56;font-size:14px;font-weight:400}.t{font-weight:700;font-size:18px;text-anchor:start}.n{text-anchor:start}
+.a,.l,.d{fill:none;stroke:#625e56;stroke-width:1.5}.l{stroke:#1f5f8b;stroke-width:2}.d{stroke-dasharray:6 5}
+</style>
+<rect width="915" height="744" rx="16" fill="#f3f0e7"/>
+<rect x="20" y="20" width="850" height="140" rx="14" fill="#fbfaf6" stroke="#e0dacd"/>
+<text x="40" y="50" class="t">公共核心<tspan class="n" dx="12">本仓库，只放通用内容</tspan></text>
+<rect x="40" y="66" width="195" height="76" rx="10" fill="#fff" stroke="#d3ccbc" stroke-width="1.5"/>
+<text x="137.5" y="97.5" class="h" style="fill:#1c1b19">core/</text>
+<text x="137.5" y="121.5" class="s">12 个核心实体与关系</text>
+<rect x="245" y="66" width="195" height="76" rx="10" fill="#fff" stroke="#d3ccbc" stroke-width="1.5"/>
+<text x="342.5" y="97.5" class="h" style="fill:#1c1b19">spec/</text>
+<text x="342.5" y="121.5" class="s">格式、编号与治理规则</text>
+<rect x="450" y="66" width="195" height="76" rx="10" fill="#fff" stroke="#d3ccbc" stroke-width="1.5"/>
+<text x="547.5" y="97.5" class="h" style="fill:#1c1b19">tools/</text>
+<text x="547.5" y="121.5" class="s">五个检查命令</text>
+<rect x="655" y="66" width="195" height="76" rx="10" fill="#fff" stroke="#d3ccbc" stroke-width="1.5"/>
+<text x="752.5" y="97.5" class="h" style="fill:#1c1b19">skills/</text>
+<text x="752.5" y="121.5" class="s">带智能体走完流程</text>
+<path class="a" d="M450 160V214" marker-end="url(#m)"/>
+<text x="464" y="193" class="n">引用固定的发布版本，只扩展，不重新定义</text>
+<rect x="20" y="216" width="850" height="166" rx="14" fill="#fbfaf6" stroke="#e0dacd"/>
+<text x="40" y="246" class="t">各业务仓库<tspan class="n" dx="12">领域本体、数据和权限都留在自己这里</tspan></text>
+<rect x="40" y="262" width="230" height="100" rx="10" fill="#fff" stroke="#d3ccbc" stroke-width="1.5"/>
+<text x="155" y="293.5" class="h" style="fill:#1c1b19">业务仓库 A</text>
+<text x="155" y="317.5" class="s">ontology/ 六个 JSON 文件</text>
+<text x="155" y="341.5" class="s">自己的数据和权限</text>
+<rect x="330" y="262" width="230" height="100" rx="10" fill="#fff" stroke="#d3ccbc" stroke-width="1.5"/>
+<text x="445" y="293.5" class="h" style="fill:#1c1b19">业务仓库 B</text>
+<text x="445" y="317.5" class="s">ontology/ 六个 JSON 文件</text>
+<text x="445" y="341.5" class="s">自己的数据和权限</text>
+<path class="l" d="M270 312H330"/><text x="300" y="302" class="s">编号</text>
+<path class="l" d="M560 312H620"/><text x="590" y="302" class="s">编号</text>
+<rect x="620" y="262" width="230" height="100" rx="10" fill="#fbeede" stroke="#a04f10" stroke-width="1.5"/>
+<text x="735" y="293.5" class="h" style="fill:#a04f10">私有仓库</text>
+<text x="735" y="317.5" class="s">身份注册表、企业词典</text>
+<text x="735" y="341.5" class="s">真实名称不进公开仓库</text>
+<path class="a" d="M450 382V436" marker-end="url(#m)"/>
+<text x="464" y="415" class="n">上线之前过三道门</text>
+<rect x="20" y="438" width="850" height="286" rx="14" fill="#fbfaf6" stroke="#e0dacd"/>
+<text x="40" y="468" class="t">上线流程<tspan class="n" dx="12">蓝色是三道门，由确定性程序检查</tspan></text>
+<rect x="40" y="484" width="230" height="94" rx="10" fill="#e6f0f7" stroke="#1f5f8b" stroke-width="1.5"/>
+<text x="155" y="512.5" class="h" style="fill:#1f5f8b">第一道门：入口</text>
+<text x="155" y="536.5" class="s">entry.py</text>
+<text x="155" y="560.5" class="s">资料齐不齐，有没有说明</text>
+<rect x="330" y="484" width="230" height="94" rx="10" fill="#fff" stroke="#d3ccbc" stroke-width="1.5"/>
+<text x="445" y="512.5" class="h" style="fill:#1c1b19">起草本体</text>
+<text x="445" y="536.5" class="s">人或智能体起草</text>
+<text x="445" y="560.5" class="s">validate.py 检查格式</text>
+<rect x="620" y="484" width="230" height="94" rx="10" fill="#e6f0f7" stroke="#1f5f8b" stroke-width="1.5"/>
+<text x="735" y="512.5" class="h" style="fill:#1f5f8b">第二道门：质证</text>
+<text x="735" y="536.5" class="s">cross_examine.py</text>
+<text x="735" y="560.5" class="s">数据本身有没有错</text>
+<path class="a" d="M270 531H328" marker-end="url(#m)"/>
+<path class="a" d="M560 531H618" marker-end="url(#m)"/>
+<rect x="40" y="610" width="230" height="94" rx="10" fill="#fff" stroke="#8b8578" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="155" y="638.5" class="h" style="fill:#1c1b19">发布到你的平台</text>
+<text x="155" y="662.5" class="s">单向同步，按适配器规范</text>
+<text x="155" y="686.5" class="s">接口代码要自己写</text>
+<rect x="330" y="610" width="230" height="94" rx="10" fill="#e6f0f7" stroke="#1f5f8b" stroke-width="1.5"/>
+<text x="445" y="638.5" class="h" style="fill:#1f5f8b">第三道门：验收</text>
+<text x="445" y="662.5" class="s">accept.py</text>
+<text x="445" y="686.5" class="s">用问题检查能不能答对</text>
+<rect x="620" y="610" width="230" height="94" rx="10" fill="#fff" stroke="#d3ccbc" stroke-width="1.5"/>
+<text x="735" y="638.5" class="h" style="fill:#1c1b19">投入使用</text>
+<text x="735" y="662.5" class="s">人和智能体查询、推理</text>
+<text x="735" y="686.5" class="s">权限仍由源头决定</text>
+<path class="a" d="M270 657H328" marker-end="url(#m)"/>
+<path class="a" d="M560 657H618" marker-end="url(#m)"/>
+<path class="a" d="M735 578V594H155V608" marker-end="url(#m)"/>
+<path class="d" d="M850 657H895V299H872" marker-end="url(#m)"/>
+<text x="885" y="415" class="s" style="text-anchor:end">问题以 issue 或 PR 回到仓库</text>
+</svg>
