@@ -43,11 +43,32 @@ tools/entry.py          # 第一道门：起草之前检查来源资料
 tools/cross_examine.py  # 第二道门：对源数据做质证
 tools/identity.py       # 身份注册表：检查、查询、导出
 tools/accept.py         # 第三道门：运行验收问题
+skills/ontology/        # 给 Claude 等智能体用的 skill
+.claude-plugin/         # Claude Code 插件的安装信息
 examples/               # 虚构的完整示例
 tests/                  # 工具的测试
 ```
 
 `spec/` 下的规范目前是英文。
+
+## 在 Claude 里直接用
+
+装好 skill 后，在任何项目里说“帮这个业务建本体”或“检查这张表”就行，不用记命令。它会先查资料，再写定义，最后用验收问题检查。需要 Python 3。
+
+Claude Code 里依次输入：
+
+```text
+/plugin marketplace add zhanglunet/ontology-core
+/plugin install ontology-core@ontology-core
+```
+
+Codex、Cursor 等其他工具：
+
+```bash
+npx skills add zhanglunet/ontology-core
+```
+
+第二种方式只装 skill 本身，第一次使用时会从 GitHub 下载检查工具，所以还需要 git 和网络。skill 的内容见 [`skills/ontology/SKILL.md`](skills/ontology/SKILL.md)。
 
 ## 快速开始
 

@@ -1,0 +1,12 @@
+{
+  "name": "ontology-core",
+  "description": "统一本体的 skill 和检查工具",
+  "owner": {"name": "zhanglunet"},
+  "plugins": [
+    {
+      "name": "ontology-core",
+      "source": "./",
+      "description": "帮业务建本体、检查源数据表和人员对照表：先查资料，再写定义，最后用验收问题检查"
+    }
+  ]
+}

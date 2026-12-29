@@ -31,5 +31,5 @@ To upgrade: read the changelog from your version on, change the pin, run the che
 
 ## Making a release
 
-1. In a pull request, set `version` in `core/core.json` and turn "Unreleased" in `CHANGELOG.md` into that version with its date. A test compares the two.
+1. In a pull request, set `version` in `core/core.json` and turn "Unreleased" in `CHANGELOG.md` into that version with its date. Set the same version in `.claude-plugin/plugin.json` and in `skills/ontology/SKILL.md`. Tests compare them.
 2. After the merge, tag the merge commit `v<version>` and publish a GitHub release with the changelog section. Never move or reuse a tag.
