@@ -81,7 +81,7 @@ footer{margin-top:60px;padding-top:16px;border-top:2px solid var(--ink);font-siz
 
 <header class="hero">
   <div>
-    <p class="meta">开源 · MIT 许可证 · 版本 <span id="version">0.3.0</span></p>
+    <p class="meta">开源 · MIT 许可证 · 版本 <span id="version">0.4.0</span></p>
     <h1>ontology-core<small>让多个系统对同一件事说同一种话</small></h1>
     <p class="lead">同一个客户，在销售表里叫简称，在合同里叫全称，在工单里只剩一个编号。智能体读到这些数据，往往不报错，直接答错。ontology-core 提供<b>一份共享的核心本体</b>、<b>稳定编号</b>和<b>三道检查</b>，把这类错误在上线之前标出来。</p>
     <div class="btns">
@@ -259,7 +259,7 @@ python3 tools/accept.py examples/fictional-meeting/data --ontology examples/fict
 
 <i># 查一个账号对应谁</i>
 python3 tools/identity.py resolve examples/fictional-identity/identity.json chat-bbb</code></pre></div>
-<p class="sub" style="margin-top:12px">第一条命令会输出 <code id="ok-line">OK examples/fictional-meeting/ontology (core 0.3.0)</code>。其余命令输出 JSON 报告，有拦截项时退出码是 1，可以直接用在自动检查里。</p>
+<p class="sub" style="margin-top:12px">第一条命令会输出 <code id="ok-line">OK examples/fictional-meeting/ontology (core 0.4.0)</code>。其余命令输出 JSON 报告，有拦截项时退出码是 1，可以直接用在自动检查里。</p>
 </section>
 
 <section id="adopt">
@@ -269,7 +269,7 @@ python3 tools/identity.py resolve examples/fictional-identity/identity.json chat
   <li><div><h3>过第一道门</h3><p>按报告补齐说明。资料不能外传时加 <code>--counts-only</code>，报告里只有问题类型、位置和数量。</p></div></li>
   <li><div><h3>写 <code>ontology/</code> 目录</h3><p>六个文件都要有，照着 <a href="https://github.com/zhanglunet/ontology-core/tree/main/examples/fictional-meeting/ontology">会议示例</a> 改。</p></div></li>
   <li><div><h3>过第二、三道门</h3><p>先修数据，再验答案。真实数据的映射和答案放在私有仓库。</p></div></li>
-  <li><div><h3>加进自动检查，固定版本</h3><p>固定到发布版本的提交编号，而不是标签，因为标签可以被移动。</p></div></li>
+  <li><div><h3>加进自动检查，固定版本</h3><p>固定到发布版本的提交编号，而不是标签，因为标签可以被移动。编号在 <a href="https://github.com/zhanglunet/ontology-core/releases">GitHub 发布页</a> 上。</p></div></li>
 </ol>
 <div class="grid g2" style="margin-top:8px">
 <div class="scroll"><table class="stack"><thead><tr><th>文件</th><th>写什么</th></tr></thead><tbody>
@@ -285,7 +285,7 @@ python3 tools/identity.py resolve examples/fictional-identity/identity.json chat
 - uses: actions/checkout@v4
   with:
     repository: zhanglunet/ontology-core
-    ref: 043f3e9f81b14425f52b2216e81c2c3e1b0f3a78 <i># v0.3.0</i>
+    ref: 换成发布版本的提交编号 <i># v0.4.0</i>
     path: .ontology-core
 - run: python3 .ontology-core/tools/validate.py ontology</code></pre></div>
 </div>
@@ -326,6 +326,7 @@ python3 tools/identity.py resolve examples/fictional-identity/identity.json chat
 <section id="log">
 <h2>版本</h2>
 <ul>
+  <li><b>0.4.0</b>（2026-12-29）：加入可以直接安装的 skill；入口检查会拦截整列读不出日期的日期列。核心定义没有变化。</li>
   <li><b>0.3.0</b>（2026-12-28）：加入第一道门 <code>entry.py</code>，核心定义没有变化。</li>
   <li><b>0.2.0</b>（2026-12-26）：第一个正式发布的版本。属性可以声明类型、单位和唯一性，质证时按声明检查。</li>
 </ul>

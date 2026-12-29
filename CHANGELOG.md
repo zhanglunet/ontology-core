@@ -2,7 +2,9 @@
 
 Version numbers are explained in `spec/versioning.md`.
 
-## Unreleased
+## 0.4.0 - 2026-12-29
+
+Adds a skill, so that an agent can lead you through the gates, and tightens gate 1 for dates. The core definitions are unchanged.
 
 ### Added
 
@@ -15,6 +17,10 @@ Version numbers are explained in `spec/versioning.md`.
 ### Fixed
 
 - Gate 1 no longer warns about empty columns without a name, or asks for the codes of columns that name a party, such as `甲方签约主体`.
+
+### Upgrading from 0.3.0
+
+Change the pin and run the checks. Only gate 1 can report something new: where it blocks on a date column, give the plain dates a column of their own, or declare the column as text and say in `notes` what it holds. Raise `core_version` to `0.4.0` when it suits you.
 
 ## 0.3.0 - 2026-12-28
 
