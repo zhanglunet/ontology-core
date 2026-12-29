@@ -212,6 +212,18 @@ class ValidateTest(unittest.TestCase):
                      {"unique": "yes"}, {"future": True}, {"enum": []}):
             self.assertNotEqual(attribute(spec), [], spec)
 
+    def test_not_before_names_another_date(self):
+        def due(spec, **others):
+            return self.entities(A={"attributes": {"made": {"type": "date"}, **others}},
+                                 B={"extends": "A", "attributes": {"due": spec}})
+        self.assertEqual(due({"type": "date", "not_before": "made"}), [])
+        for spec in ({"type": "date", "not_before": "due"}, {"type": "date", "not_before": "x"},
+                     {"type": "date", "not_before": "note"}, {"type": "date", "not_before": ""},
+                     {"type": "date", "not_before": ["made"]},
+                     {"type": "string", "not_before": "made"}):
+            with self.subTest(spec):
+                self.assertNotEqual(due(spec, note={"type": "string"}), [])
+
     def test_attribute_completes_what_it_inherits(self):
         def child(inherited, own):
             return self.entities(A={"attributes": {"x": inherited}},

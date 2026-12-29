@@ -173,7 +173,13 @@ class EntryTest(unittest.TestCase):
                             ("Grand Total,300,", 1), ("Total,300,open", 0), ("合计科技,300,", 0)):
             with self.subTest(row):
                 self.files["orders.csv"] = f"no,amount,status\nSO1,100,open\n{row}\n"
+                self.orders["rows"] = 2 - blocks
                 self.assertEqual(self.run_gate(), ["total_row"] * blocks)
+
+    def test_total_row_does_not_make_up_for_a_lost_record(self):
+        self.files["orders.csv"] = "no,amount,status\nSO1,100,open\n合计,100,\n"
+        self.orders["rows"] = 2
+        self.assertEqual(self.run_gate(), ["row_count_mismatch", "total_row"])
 
     def test_currency_column_must_agree_with_the_unit(self):
         for unit, first, second, blocks in (
