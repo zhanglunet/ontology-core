@@ -4,6 +4,7 @@
 - Changes to `core/`, `spec/` or `tools/` that a consuming repository would notice get a line under "Unreleased" in `CHANGELOG.md`. Releases follow `spec/versioning.md`.
 - Domain ontologies live in their own repositories (`ontology/` directory); this repo holds only the shared core, specs, validator, and fictional examples.
 - No real names, company-internal mappings, production schemas, or identity lists in this repo. Examples are fictional.
+- `site/` is the public website, one static page without a build step. Merging to `main` publishes it once hosting is connected. `tests/test_site.py` fails when the page no longer matches the version, the core entities, the example files or the demo result; update the page in the same pull request.
 - Run before submitting:
 
 ```bash
