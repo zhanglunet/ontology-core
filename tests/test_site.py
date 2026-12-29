@@ -73,6 +73,13 @@ class SiteTest(unittest.TestCase):
         for tool in (ROOT / "tools").glob("*.py"):
             self.assertIn(f"<code>{tool.name}</code>", PAGE)
 
+    def test_skill_install_commands(self):
+        plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+        self.assertIn(f"/plugin install {plugin['name']}@{market['name']}", TEXT)
+        self.assertIn(f"/{plugin['name']}:ontology", TEXT)
+        self.assertTrue((ROOT / "skills" / "ontology" / "SKILL.md").is_file())
+
     def test_demo_result(self):
         # Same reference date as tests/fixtures/cross_examine/README.md.
         findings = cross_examine(str(DIRTY), today=date(2026, 12, 24))
