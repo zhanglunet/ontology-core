@@ -4,6 +4,10 @@ Version numbers are explained in `spec/versioning.md`.
 
 ## Unreleased
 
+### Added
+
+- A skill, `skills/ontology/`, that leads an agent through the gates, and `.claude-plugin/` to install it in Claude Code together with the tools. Nothing changes for repositories that only run the tools.
+
 ### Checks that can now fail or warn
 
 - Gate 1 blocks a column declared as a date if none of its values can be read as one, and warns (`date_as_text`) about a date column declared as text without `notes`.
