@@ -68,17 +68,20 @@ ontology/
     "contract_no": {"type": "string", "unique": true},
     "value": {"type": "number", "unit": "元"},
     "signed_on": {"type": "date"},
-    "due_on": {"type": "date", "future": true},
+    "due_on": {"type": "date", "future": true, "not_before": "signed_on"},
     "stage": {"enum": ["draft", "active", "closed"]}
   }
 }
 ```
 
 - `type`：`string`、`integer`、`number`、`boolean`、`date` 或 `datetime`。`string` 表示任何文字都可以。布尔值的单元格写 `true` 或 `false`。
-- `unit`：数字必填。与其他值相差很远的值会被标为单位混用。没有单位的数字（例如个数）写 `"none"`，这种数字不做单位检查。
+- `unit`：数字必填。与其他值相差很远的值会被标为可能的单位混用，并列出是哪几行；它也可能只是一笔真实的小额，要由人确认。负数、零和空白各自告警。没有单位的数字（例如个数）写 `"none"`，不做这些检查，空白只作提示。
 - `unique`：任何两行的值都不能相同。
 - `future`：允许晚于今天的日期，用于计划日期。不写时，未来日期会拦截。
+- `not_before`：同一实体里另一个日期属性的名字，本日期不能早于它，早了就拦截。只比较到天，同一天可以。例如到货日期不能早于下单日期。
 - `enum`：允许的值。`meanings` 和 `notes` 是写给人看的。
+
+除 `string` 外，声明过的列有空白时也会报告：带单位的数字告警，其他的只作提示（`info`）。报告里的行号从第一条记录算起，不含表头。
 
 以上几项都没有说明的列，会报告为 `column_unchecked`。
 

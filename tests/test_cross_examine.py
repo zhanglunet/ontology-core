@@ -617,6 +617,10 @@ class DeclaredChecksTest(unittest.TestCase):
                 (amount, plain, {}),
                 (amount, plain + [18.6], {"unit_anomaly": "block"}),
                 (amount, [18.6] * 11 + [186000], {"unit_anomaly": "block"}),
+                (amount, plain + [-100000], {"negative_value": "warn"}),
+                (amount, plain + [-18.6], {"negative_value": "warn", "unit_anomaly": "block"}),
+                (amount, plain + [0], {"zero_value": "warn"}),
+                (amount, plain + [""], {"missing_value": "warn"}),
                 (amount, plain + ["18.6万"], {"invalid_value": "block"}),
                 (amount, plain + ["nan"], {"invalid_value": "block"}),
                 (amount, [1, 100000], {"unit_unchecked": "warn"}),
@@ -634,6 +638,46 @@ class DeclaredChecksTest(unittest.TestCase):
                 ({"unique": True}, ["H1", "H1"], {"duplicate_value": "block"})):
             with self.subTest(spec=spec, values=values[-2:]):
                 self.assertEqual(self.attribute(spec, values), expected)
+
+    def dated(self, *pairs):
+        """The findings for (made, due) pairs, due declared not to be before made."""
+        model = {"entities": {"Note": {"attributes": {
+            "made": {"type": "date"},
+            "due": {"type": "date", "future": True, "not_before": "made"}},
+            "relations": self.MODEL["entities"]["Note"]["relations"]}}}
+        rows = [self.row(n, made=a, due=b) for n, (a, b) in enumerate(pairs, 1)]
+        for r in rows:
+            del r["kind"]
+        return self.examine(rows, model=model)
+
+    def test_dates_in_the_wrong_order_block(self):
+        def wrong(*pairs):
+            return [(f["severity"], f["column"], f["rows"]) for f in self.dated(*pairs)
+                    if f["check"] == "date_order"]
+        self.assertEqual(wrong(("2026-01-05", "2026-01-05"), ("2026-01-05", "2099-01-01"),
+                               ("2026-01-05", "2026-01-04"), ("", "2026-01-01"),
+                               ("2026-01-05", ""), ("2026-02-30", "2026-01-01")),
+                         [("block", "due", [3])])
+        # 03/04/2026 is 3 April or 4 March: only a date before both is wrong.
+        self.assertEqual(wrong(("03/04/2026", "2026-03-20"), ("03/04/2026", "2026-03-01")),
+                         [("block", "due", [2])])
+
+    def test_findings_say_which_rows(self):
+        model = {"entities": {"Note": {"attributes": {"fee": {"type": "number", "unit": "元"},
+                                                      "stage": {"enum": ["open"]}},
+                                       "relations": self.MODEL["entities"]["Note"]["relations"]}}}
+        values = [100000 + n for n in range(12)] + [18.6, -5000, 0, ""]
+        rows = [self.row(n, fee=v, stage="" if n == 2 else "open")
+                for n, v in enumerate(values, 1)]
+        for r in rows:
+            del r["kind"]
+        found = {(f["check"], f["column"]): (f["severity"], f["rows"])
+                 for f in self.examine(rows, model=model) if "rows" in f}
+        self.assertEqual(found, {("unit_anomaly", "fee"): ("block", [13]),
+                                 ("negative_value", "fee"): ("warn", [14]),
+                                 ("zero_value", "fee"): ("warn", [15]),
+                                 ("missing_value", "fee"): ("warn", [16]),
+                                 ("missing_value", "stage"): ("info", [2])})
 
     def test_planned_dates_may_use_a_built_in_column_name(self):
         self.assertEqual(self.attribute({"type": "date", "future": True}, ["2031-01-01"],

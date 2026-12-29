@@ -54,7 +54,7 @@ python3 tools/entry.py <数据目录> --inventory <sources.json>
 |---|---|
 | 文件没有列入清单，或列入了却不存在 | `not_included` 里的已知缺口；隐藏文件 |
 | 文件不能完整读出，或文档没有文字 | 表没有数据行，或没有写 `rows` |
-| 行数与 `rows` 不一致 | 旧编码，过第二道门之前必须转换 |
+| 行数与 `rows` 不一致（合计行不算在内） | 旧编码，过第二道门之前必须转换 |
 | 没有 `origin`；`data_scope` 没写或没有登记 | 某列没有任何说明 |
 | 某列有数字却没有声明；数字没有 `unit` | 声明为日期的列，有一部分值读不出来 |
 | 像状态的列既没有 `enum` 也没有 `code_table`，即使写了 `type` 也拦截（布尔值或带单位的数字除外）；某个编码在这两处都找不到说明 | 文档还没有生效 |
@@ -69,7 +69,7 @@ python3 tools/entry.py <数据目录> --inventory <sources.json>
 
 文档之间对第二道门认得的某个制度数字说法不一时，`policy_by_date` 给出当前生效的值。`number_as_text` 列出只装数字却声明为文本的列。
 
-`unique` 和 `future` 可以写，但这里不检查；它们写进 `model.json` 之后，由第二道门检查。
+`unique`、`future` 和 `not_before` 可以写，但这里不检查；它们写进 `model.json` 之后，由第二道门检查。`not_before` 在这里写列名，搬到 `model.json` 时要改成属性名。
 
 `coverage.files` 给出读过的每个文件的 SHA-256 和行数。请把报告和草稿放在一起保存：它说明草稿依据的是哪一份快照。
 

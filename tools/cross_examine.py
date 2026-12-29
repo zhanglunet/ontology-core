@@ -10,13 +10,13 @@ findings as JSON, plus which columns were covered by a check. Red line: silent e
 flagged (block/warn), never silently normalized, converted, or dropped.
 
 Checks: duplicate entities (normalized name/code), reporting cycles,
-numeric unit anomalies, enum drift (mixed code systems), date format
+numeric unit anomalies, negative and zero amounts, enum drift (mixed code systems), date format
 mixing, ambiguous/unparseable dates and future dates, orphan references, link rates per relation,
 orders after product discontinuation, policy-number conflicts across
 documents, synonym drift, department rename candidates, partial loads,
 unread files. With --ontology, tables named in mappings.json are also checked
 against model.json: IDs, fact envelope, enums, declared types, units and
-uniqueness, references and link rates. Columns of such a table that no check
+uniqueness, blank cells, the order of dates, references and link rates. Columns of such a table that no check
 looked at are reported.
 
 Finding nothing to check is a block finding, never a pass.
@@ -291,6 +291,19 @@ def columns_to_check(names, tname, declared=None, typed=()):
     return dict.fromkeys(guessed + tuple((declared or {}).get(tname, ())))
 
 
+def report_amounts(tname, col, found, total, check, severity, meaning, out):
+    """found: (row, value) pairs, the first record being row 1. A median says
+    nothing about where to look, so the rows are named."""
+    if found:
+        rows = [n for n, _ in found]
+        out.append(finding(
+            check, severity,
+            f"{tname}.{col}: {len(found)}/{total} values are {meaning}; "
+            + ", ".join(f"row {n}: {v:.15g}" for n, v in found[:5])
+            + (", ..." if len(found) > 5 else ""),
+            table=tname, column=col, count=len(found), total=total, rows=rows[:5]))
+
+
 def check_unit_anomaly(tables, out, covered, declared=None, typed=()):
     """declared: {table: columns whose unit the model declares}."""
     for tname, rows in tables.items():
@@ -298,7 +311,9 @@ def check_unit_anomaly(tables, out, covered, declared=None, typed=()):
             if not rows or col not in rows[0]:
                 continue
             texts = [r[col].strip() for r in rows if r[col].strip()]
-            vals = [float(t) for t in texts if is_number(t)]
+            numbers = [(n, float(r[col])) for n, r in enumerate(rows, 1)
+                       if is_number(r[col].strip())]
+            vals = [abs(v) for _, v in numbers]  # a refund has a size too
             is_declared = col in (declared or {}).get(tname, ())
             unreadable = [t for t in texts if not is_number(t)]
             if unreadable and not is_declared:  # a declared column blocks on these
@@ -307,6 +322,8 @@ def check_unit_anomaly(tables, out, covered, declared=None, typed=()):
                     f"{tname}.{col}: {len(unreadable)} value(s) not readable as a number "
                     f"{samples(unreadable)}; excluded from the unit check",
                     table=tname, column=col, count=len(unreadable)))
+            report_amounts(tname, col, [(n, v) for n, v in numbers if v < 0], len(vals),
+                           "negative_value", "warn", "negative (a refund, or a mistake)", out)
             if len(vals) < 10:
                 if vals and is_declared:
                     out.append(finding(
@@ -316,23 +333,18 @@ def check_unit_anomaly(tables, out, covered, declared=None, typed=()):
                 continue
             covered[tname].add(col)
             med = statistics.median(vals)
-            small = [v for v in vals if v < med / 100]
-            if small:
-                out.append(finding(
-                    "unit_anomaly", "block",
-                    f"{tname}.{col}: {len(small)}/{len(vals)} values are >100x below "
-                    f"median {med:g} (suspected unit mixing, e.g. 万元 vs 元); "
-                    "flagged, not converted",
-                    table=tname, column=col, count=len(small), total=len(vals)))
+            # Zero is zero in any unit.
+            report_amounts(tname, col, [(n, v) for n, v in numbers if v == 0 < med], len(vals),
+                           "zero_value", "warn", "zero", out)
+            report_amounts(tname, col, [(n, v) for n, v in numbers if 0 < abs(v) < med / 100],
+                           len(vals), "unit_anomaly", "block",
+                           f">100x below median {med:g} (mixed units, e.g. 万元 vs 元, or "
+                           "really that small); flagged, not converted", out)
             # Real amounts spread further upwards, so the bar is higher here.
-            large = [v for v in vals if med > 0 and v > med * 1000]
-            if large:
-                out.append(finding(
-                    "unit_anomaly", "block",
-                    f"{tname}.{col}: {len(large)}/{len(vals)} values are >1000x above "
-                    f"median {med:g} (suspected unit mixing, e.g. 元 vs 万元); "
-                    "flagged, not converted",
-                    table=tname, column=col, count=len(large), total=len(vals)))
+            report_amounts(tname, col, [(n, v) for n, v in numbers if abs(v) > med * 1000 > 0],
+                           len(vals), "unit_anomaly", "block",
+                           f">1000x above median {med:g} (mixed units, e.g. 元 vs 万元, or "
+                           "really that large); flagged, not converted", out)
 
 
 def classify_enum(v):
@@ -409,6 +421,17 @@ def parse_moment(v):
         return None
 
 
+def read_date(v):
+    """parse_date, with a time of day read as the local date it falls on."""
+    fmt, parsed = parse_date(v)
+    if fmt == "iso_datetime":
+        fmt = "iso"  # a time of day does not make the date ambiguous
+        moment = parse_moment(v)
+        if moment and moment.tzinfo:  # "today" is local time
+            parsed = [moment.astimezone().date()]
+    return fmt, parsed
+
+
 def check_dates(tables, out, covered, today=None, extra_cols=None, future_ok=(), typed=()):
     """future_ok: (table, column) pairs declared to hold planned dates."""
     today = today or date.today()
@@ -423,12 +446,7 @@ def check_dates(tables, out, covered, today=None, extra_cols=None, future_ok=(),
                 if not v:
                     continue
                 covered[tname].add(col)
-                fmt, parsed = parse_date(v)
-                if fmt == "iso_datetime":
-                    fmt = "iso"  # a time of day does not make the date ambiguous
-                    moment = parse_moment(v)
-                    if moment and moment.tzinfo:  # "today" is local time
-                        parsed = [moment.astimezone().date()]
+                fmt, parsed = read_date(v)
                 if fmt:
                     formats[fmt] += 1
                 if not parsed:
@@ -834,10 +852,11 @@ class DeclaredChecks:
                      table=table, entity=name)
             return
         values = [self.full_id(r[col], ns, etype) for r in rows if r[col].strip()]
-        if len(values) < len(rows):
+        blank = [n for n, r in enumerate(rows, 1) if not r[col].strip()]
+        if blank:
             self.add("missing_id", "block",
-                     f"{table}.{col}: {len(rows) - len(values)} row(s) without an ID",
-                     table=table, column=col, count=len(rows) - len(values))
+                     f"{table}.{col}: {len(blank)} row(s) without an ID, rows {blank[:5]}",
+                     table=table, column=col, count=len(blank), rows=blank[:5])
         # Core types may carry the namespace of the repository that owns the fact.
         invalid = [v for v in values if not self.is_a(v, [(ns, etype)])]
         if invalid:
@@ -890,6 +909,11 @@ class DeclaredChecks:
                              f"{table}.{col}: {len(bad)} value(s) outside the declared enum "
                              f"{samples(bad)}", table=table, column=col, count=len(bad))
 
+        for attr, spec in attributes.items():
+            if "not_before" in spec:
+                self.check_order(table, self.column(mapping, table, spec["not_before"])[0],
+                                 self.column(mapping, table, attr)[0])
+
         for rel, target in relations.items():
             col, _ = self.column(mapping, table, rel)
             raw, _ = self.column(mapping, table, f"{rel}_ref")
@@ -908,6 +932,13 @@ class DeclaredChecks:
         if kind or "enum" in spec:
             self.typed.add((table, col))
         values = [r[col].strip() for r in self.tables[table] if r[col].strip()]
+        blank = [n for n, r in enumerate(self.tables[table], 1) if not r[col].strip()]
+        if blank and (kind or "enum" in spec) and kind != "string":
+            # Whether a blank is right only the source can say. A sum leaves a
+            # blank amount out without a word, so that one is a warning.
+            self.add("missing_value", "warn" if spec.get("unit", "none") != "none" else "info",
+                     f"{table}.{col}: {len(blank)} blank cell(s), rows {blank[:5]}",
+                     table=table, column=col, count=len(blank), rows=blank[:5])
         if kind == "string":
             self.free_text.add((table, col))
         elif kind in validate.DATE_TYPES:  # check_dates reads the values
@@ -932,6 +963,25 @@ class DeclaredChecks:
                          f"{table}.{col}: {len(repeated)} value(s) declared unique are used "
                          f"more than once {samples(repeated)}",
                          table=table, column=col, count=len(repeated))
+
+    def check_order(self, table, first, second):
+        """No row may have its second date before its first. Dates that can be
+        read two ways count only if they are wrong either way."""
+        if not first or not second:
+            return  # reported as field_unchecked
+        wrong = []
+        for n, r in enumerate(self.tables[table], 1):
+            _, start = read_date(r[first].strip())
+            _, end = read_date(r[second].strip())
+            if start and end and end[-1] < start[0]:
+                wrong.append((n, r[first].strip(), r[second].strip()))
+        if wrong:
+            self.add("date_order", "block",
+                     f"{table}.{second}: {len(wrong)} date(s) before {first}; "
+                     + ", ".join(f"row {n}: {b} < {a}" for n, a, b in wrong[:5])
+                     + (", ..." if len(wrong) > 5 else ""),
+                     table=table, column=second, count=len(wrong),
+                     rows=[n for n, _, _ in wrong[:5]])
 
     @staticmethod
     def has_type(value, kind):

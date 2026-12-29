@@ -16,7 +16,8 @@ REQUIRED_FILES = ["manifest.json", "model.json", "mappings.json",
 MANIFEST_REQUIRED = ["namespace", "core_version", "owner", "data_scope"]
 SCALAR_TYPES = {"string", "integer", "number", "boolean", "date", "datetime"}
 TYPE_SPEC_KEYS = {"type", "list", "optional"}
-ATTRIBUTE_KEYS = {"type", "enum", "unit", "unique", "future", "meanings", "notes"}
+ATTRIBUTE_KEYS = {"type", "enum", "unit", "unique", "future", "not_before", "meanings",
+                  "notes"}
 NUMERIC_TYPES = {"integer", "number"}
 DATE_TYPES = {"date", "datetime"}
 VERSION_RE = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
@@ -205,6 +206,11 @@ def check_attribute(where, spec, errors):
         errors.append(f"{where}: unit needs type integer or number")
     if "future" in spec and kind not in DATE_TYPES:
         errors.append(f"{where}: future needs type date or datetime")
+    if "not_before" in spec:
+        if not (isinstance(spec["not_before"], str) and spec["not_before"].strip()):
+            errors.append(f"{where}: not_before must name another date")
+        if kind not in DATE_TYPES:
+            errors.append(f"{where}: not_before needs type date or datetime")
 
 
 def check_inherited(name, spec, model_entities, core_entities, errors):
@@ -451,6 +457,14 @@ def validate(ontology_dir, core):
         effective, _ = full_model(name, entities, core["entities"])
         for attr in section(spec, "attributes", f"entity {name}", errors):
             check_attribute(f"entity {name} attribute {attr}", effective[attr], errors)
+        for attr, attr_spec in effective.items():
+            other = attr_spec.get("not_before") if isinstance(attr_spec, dict) else None
+            if isinstance(other, str) and other.strip():
+                target = effective.get(other)
+                if other == attr or not isinstance(target, dict) \
+                        or target.get("type") not in ("date", "datetime"):
+                    errors.append(f"entity {name} attribute {attr}: not_before must name "
+                                  f"another date attribute, not {other!r}")
         check_inherited(name, spec, entities, core["entities"], errors)
 
     check_mappings(section(docs["mappings.json"], "mappings", "mappings.json", errors),
