@@ -88,6 +88,8 @@ ontology-core find 待办          # 不知道叫什么时，按词找
 请读 https://raw.githubusercontent.com/zhanglunet/ontology-core/main/docs/agent.md ，装好 ontology-core，再告诉我当前项目里有哪些业务概念。
 ```
 
+智能体不能运行命令，或手头没有这些仓库时，用只读的 MCP 服务，见 [`docs/mcp.md`](docs/mcp.md)。
+
 ## 快速开始
 
 需要 Git 和 Python 3，不用安装别的。下面用的都是仓库自带的虚构示例：
@@ -150,7 +152,7 @@ tools/accept.py         # 第三道门：运行验收问题
 ontology_core/          # ontology-core 命令：查概念，也能运行上面的检查
 skills/ontology/        # 给 Claude 等智能体用的 skill
 .claude-plugin/         # Claude Code 插件的安装信息
-docs/                   # 架构图、给智能体的说明
+docs/                   # 架构图、给智能体的说明、MCP 的用法
 site/                   # 官网页面
 examples/               # 虚构的完整示例
 tests/                  # 工具的测试

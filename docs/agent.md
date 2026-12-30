@@ -56,6 +56,10 @@ ontology-core value open --concept 决策
 写到业务概念、状态值或数据表之前，先运行 `ontology-core describe <概念>` 看定义；状态值的意思用 `ontology-core value <值>` 查，不要按字面猜。
 ```
 
+## 用 MCP 查
+
+不能运行命令，或手头没有这些仓库的智能体，用只读的 [MCP 服务](mcp.md)，回答和命令行一样。
+
 ## 检查
 
 同一条命令也能运行全部检查：`ontology-core validate`、`entry`、`cross-examine`、`accept`、`identity`，参数和 `tools/` 里的脚本相同，`validate` 加 `--json` 输出 JSON。建本体或检查数据的完整步骤见 [skill](../skills/ontology/SKILL.md)。

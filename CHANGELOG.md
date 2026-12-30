@@ -7,6 +7,7 @@
 ### 新增
 
 - 可以安装的 `ontology-core` 命令（`pyproject.toml`、`ontology_core/`）。`list`、`find`、`describe` 和 `value` 按业务名称查概念的定义、状态值的意思和旧编码，一次可以查几个仓库的 `ontology/`；五个检查也能用它运行。`tools/` 里的脚本和用法不变。
+- 只读的 MCP 服务 `ontology-core mcp`（`docs/mcp.md`），给智能体查同样的内容。要另装 `mcp` 包和 Python 3.11 以上；其余命令仍然不需要任何依赖。
 - 给智能体的一页说明（`docs/agent.md`），skill 加上查概念的做法。
 - `mappings.json` 的 `label`：实体在业务上的叫法（`spec/manifest.md`）。
 - `tools/validate.py` 支持 `--json` 和 `--help`。

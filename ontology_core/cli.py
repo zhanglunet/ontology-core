@@ -45,6 +45,10 @@ def build_parser():
     value = add("value", parents=[where], help="一个状态值是什么意思，或旧编码现在对应什么")
     value.add_argument("value")
     value.add_argument("--concept", help="只看这个概念")
+    mcp = add("mcp", parents=[where], help="只读的 MCP 服务，给智能体查概念（docs/mcp.md）")
+    mcp.add_argument("--http", action="store_true", help="用 HTTP 提供服务，默认用标准输入输出")
+    mcp.add_argument("--host", default="127.0.0.1", help="HTTP 监听的地址，默认只有本机能连")
+    mcp.add_argument("--port", type=int, default=8000)
     for name, (_, text) in CHECKS.items():
         add(name, help=text, add_help=False)
     return parser
@@ -60,6 +64,22 @@ def folders(args, parser):
     return args.ontology
 
 
+def run_mcp(args, parser):
+    where = [os.path.abspath(f) for f in folders(args, parser)]
+    try:
+        from .mcp_server import serve  # needs an optional package
+    except ImportError as e:
+        parser.error(f"缺少 {e.name}。需要 Python 3.11 以上，并安装 ontology-core[mcp]，见 docs/mcp.md")
+    # stdout belongs to the protocol.
+    for problem in Catalog(where).problems:
+        print(f"WARN {problem}", file=sys.stderr)
+    if args.http:
+        serve(where).run("streamable-http", host=args.host, port=args.port, stateless_http=True)
+    else:
+        serve(where).run()
+    return 0
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] in CHECKS:
@@ -68,6 +88,8 @@ def main(argv=None):
         return importlib.import_module(CHECKS[argv[0]][0]).main([name, *argv[1:]])
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "mcp":
+        return run_mcp(args, parser)
     catalog = Catalog(folders(args, parser))
     if args.command == "list":
         result = catalog.overview()
