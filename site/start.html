@@ -40,7 +40,7 @@
 <p class="sub">项目里有 <code>ontology/</code> 目录时，人和智能体都能按业务名称查：有哪些状态、各是什么意思、存在哪张表、谁能看。只读定义，不读业务数据。</p>
 <div class="grid g2">
   <div><h3>让智能体自己装好再查</h3><p class="sub" style="margin-bottom:10px">在你的项目里，把这句话发给 Claude Code、Codex 或 Cursor。</p>
-  <div class="code"><button class="copy" type="button">复制</button><pre tabindex="0" style="white-space:pre-wrap;overflow-wrap:anywhere"><code>请读 https://raw.githubusercontent.com/zhanglunet/ontology-core/main/docs/agent.md ，装好 ontology-core，再告诉我当前项目里有哪些业务概念。</code></pre></div></div>
+  <div class="code"><button class="copy" type="button">复制</button><pre tabindex="0"><code style="white-space:pre-wrap;overflow-wrap:anywhere">请读 https://raw.githubusercontent.com/zhanglunet/ontology-core/main/docs/agent.md ，装好 ontology-core，再告诉我当前项目里有哪些业务概念。</code></pre></div></div>
   <div><h3>自己运行命令</h3><p class="sub" style="margin-bottom:10px">需要 Python 3.10 以上，结果是 JSON。</p>
   <div class="code"><button class="copy" type="button">复制</button><pre tabindex="0"><code>pipx install git+https://github.com/zhanglunet/ontology-core
 ontology-core describe 待办   <i># 完整定义</i>
