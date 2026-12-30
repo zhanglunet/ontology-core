@@ -37,6 +37,12 @@ class ValidateTest(unittest.TestCase):
     def test_example_is_valid(self):
         self.assertEqual(v.validate(EXAMPLE, CORE), [])
 
+    def test_label_must_be_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for label, wrong in (("部件", 0), (123, 1), (" ", 1)):
+                write_ontology(tmp, mappings={"mappings": {"Widget": {"label": label}}})
+                self.assertEqual(len(v.validate(tmp, CORE)), wrong, label)
+
     def test_redefining_core_entity_blocks(self):
         with tempfile.TemporaryDirectory() as tmp:
             write_ontology(tmp, model={"entities": {"Person": {}}})

@@ -31,5 +31,5 @@ ref: <发布版本的提交编号> # v0.5.0
 
 ## 发布新版本
 
-1. 在一个 PR 里，设置 `core/core.json` 的 `version`，并把 `CHANGELOG.md` 里的“未发布”改成这个版本号和日期。`.claude-plugin/plugin.json` 和 `skills/ontology/SKILL.md` 也设成同一个版本。测试会核对它们。
+1. 在一个 PR 里，设置 `core/core.json` 的 `version`，并把 `CHANGELOG.md` 里的“未发布”改成这个版本号和日期。`pyproject.toml`、`.claude-plugin/plugin.json` 和 `skills/ontology/SKILL.md` 也设成同一个版本。测试会核对它们。
 2. 合并后，给合并提交打上标签 `v<版本号>`，并用更新日志里的对应一节发布 GitHub Release。标签绝不移动，也绝不重复使用。

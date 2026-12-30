@@ -68,6 +68,28 @@ npx skills add zhanglunet/ontology-core
 
 第二种方式只装 skill 本身，第一次使用时会从 GitHub 下载检查工具，所以还需要 git 和网络。skill 的内容见 [`skills/ontology/SKILL.md`](skills/ontology/SKILL.md)。
 
+## 查概念
+
+写代码或回答问题之前，先查清一个业务概念的意思、状态值、存在哪张表、谁能看。需要 Python 3.10 以上：
+
+```bash
+pipx install git+https://github.com/zhanglunet/ontology-core
+
+ontology-core describe 待办      # 完整定义，继承来的属性和关系也合在一起
+ontology-core value pending      # 这个状态值是什么意思，或旧编码现在对应什么
+ontology-core find 待办          # 不知道叫什么时，按词找
+```
+
+在有 `ontology/` 目录的项目里运行就行；查几个仓库时，每个目录加一次 `--ontology <目录>`。结果都是 JSON。它只读定义，不读业务数据。
+
+想让智能体自己装好再用，把这句话发给它：
+
+```text
+请读 https://raw.githubusercontent.com/zhanglunet/ontology-core/main/docs/agent.md ，装好 ontology-core，再告诉我当前项目里有哪些业务概念。
+```
+
+智能体不能运行命令，或手头没有这些仓库时，用只读的 MCP 服务，见 [`docs/mcp.md`](docs/mcp.md)。
+
 ## 快速开始
 
 需要 Git 和 Python 3，不用安装别的。下面用的都是仓库自带的虚构示例：
@@ -127,9 +149,10 @@ tools/entry.py          # 第一道门：起草之前检查来源资料
 tools/cross_examine.py  # 第二道门：对源数据做质证
 tools/identity.py       # 身份注册表：检查、查询、导出
 tools/accept.py         # 第三道门：运行验收问题
+ontology_core/          # ontology-core 命令：查概念，也能运行上面的检查
 skills/ontology/        # 给 Claude 等智能体用的 skill
 .claude-plugin/         # Claude Code 插件的安装信息
-docs/                   # 架构图
+docs/                   # 架构图、给智能体的说明、MCP 的用法
 site/                   # 官网页面
 examples/               # 虚构的完整示例
 tests/                  # 工具的测试

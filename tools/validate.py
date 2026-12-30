@@ -2,10 +2,11 @@
 """Validate a per-repository ontology/ directory against ontology-core.
 
 Stdlib only. Usage:
-    python3 tools/validate.py <ontology-dir> [--core core/core.json]
+    python3 tools/validate.py <ontology-dir> [--core core/core.json] [--json]
 
 Exit code 0 = valid, 1 = violations found (each printed), 2 = usage/IO error.
 """
+import argparse
 import json
 import os
 import re
@@ -273,6 +274,8 @@ def check_mappings(mappings, model_entities, core_entities, envelope, errors):
             continue
         if "table" in spec and not (isinstance(spec["table"], str) and spec["table"].strip()):
             errors.append(f"mapping {name}: table must be a non-empty string")
+        if "label" in spec and not (isinstance(spec["label"], str) and spec["label"].strip()):
+            errors.append(f"mapping {name}: label must be a non-empty string")
         attributes, relations = full_model(name, model_entities, core_entities)
         # A relation may also name where the unresolved source text is kept.
         known = ({"id"} | set(envelope) | set(attributes) | set(relations)
@@ -496,34 +499,40 @@ def validate(ontology_dir, core):
 
 
 def main(argv):
-    if len(argv) < 2:
-        print(__doc__, file=sys.stderr)
-        return 2
-    ontology_dir = argv[1]
-    core_path = os.path.join(os.path.dirname(__file__), "..", "core", "core.json")
-    if "--core" in argv:
-        core_path = argv[argv.index("--core") + 1]
-    errors = []
-    core = load_json(core_path, errors)
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("ontology_dir")
+    parser.add_argument("--core", default=os.path.join(os.path.dirname(__file__), "..", "core",
+                                                       "core.json"))
+    parser.add_argument("--json", action="store_true", help="print one JSON object")
+    args = parser.parse_args(argv[1:])
+    ontology_dir, errors, notes = args.ontology_dir, [], []
+    core = load_json(args.core, errors)
     if core is None:
         for e in errors:
-            print(f"ERROR {e}")
+            print(f"ERROR {e}", file=sys.stderr if args.json else sys.stdout)
         return 2
     errors = validate(ontology_dir, core)
+    if not errors:
+        declared = load_json(os.path.join(ontology_dir, "manifest.json"), [])["core_version"]
+        if declared != core["version"]:
+            notes.append(f"written for core {declared}; see CHANGELOG.md for what changed since")
+        probes = load_json(os.path.join(ontology_dir, "probes.json"), [])["probes"]
+        text_only = sum("query" not in p for p in probes)
+        if text_only:
+            notes.append(f"{text_only} of {len(probes)} probe(s) have no query, so "
+                         "tools/accept.py cannot run them and will block")
+    if args.json:
+        print(json.dumps({"valid": not errors, "core_version": core["version"],
+                          "errors": errors, "notes": notes}, ensure_ascii=False, indent=2))
+        return 1 if errors else 0
+    for e in errors:
+        print(f"ERROR {e}")
     if errors:
-        for e in errors:
-            print(f"ERROR {e}")
         print(f"{len(errors)} violation(s) in {ontology_dir}")
         return 1
     print(f"OK {ontology_dir} (core {core['version']})")
-    declared = load_json(os.path.join(ontology_dir, "manifest.json"), [])["core_version"]
-    if declared != core["version"]:
-        print(f"NOTE written for core {declared}; see CHANGELOG.md for what changed since")
-    probes = load_json(os.path.join(ontology_dir, "probes.json"), [])["probes"]
-    text_only = sum("query" not in p for p in probes)
-    if text_only:
-        print(f"NOTE {text_only} of {len(probes)} probe(s) have no query, so "
-              "tools/accept.py cannot run them and will block")
+    for note in notes:
+        print(f"NOTE {note}")
     return 0
 
 
