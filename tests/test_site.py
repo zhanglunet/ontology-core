@@ -15,8 +15,10 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 from cross_examine import cross_examine  # noqa: E402
 
-PAGE = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
+PAGES = {p.name: p.read_text(encoding="utf-8") for p in sorted((ROOT / "site").glob("*.html"))}
+PAGE = "\n".join(PAGES.values())
 TEXT = re.sub(r"<[^>]+>", "", PAGE)
+MAP = json.loads(re.search(r'id="map-data">(.*?)</script>', PAGES["index.html"], re.S)[1])
 CORE = json.loads((ROOT / "core" / "core.json").read_text(encoding="utf-8"))
 DIRTY = ROOT / "tests" / "fixtures" / "cross_examine" / "dirty"
 
@@ -30,14 +32,17 @@ class Links(HTMLParser):
         attrs = dict(attrs)
         if "id" in attrs:
             self.ids.append(attrs["id"])
-        if "href" in attrs:
-            self.hrefs.append(attrs["href"])
+        for name in ("href", "src"):
+            if name in attrs:
+                self.hrefs.append(attrs[name])
 
 
 class SiteTest(unittest.TestCase):
     def setUp(self):
-        self.links = Links()
-        self.links.feed(PAGE)
+        self.links = {}
+        for name, page in PAGES.items():
+            self.links[name] = Links()
+            self.links[name].feed(page)
 
     def test_version(self):
         version = CORE["version"]
@@ -55,15 +60,50 @@ class SiteTest(unittest.TestCase):
             self.assertEqual(shown, set(CORE["entities"][name].get("relations", {})), name)
 
     def test_links(self):
-        self.assertEqual(len(self.links.ids), len(set(self.links.ids)))
-        for href in self.links.hrefs:
-            if href.startswith("#"):
-                self.assertIn(href[1:], self.links.ids)
-            elif not href.startswith("https://"):
-                self.assertTrue((ROOT / "site" / href).is_file(), href)
-            match = re.search(r"ontology-core/(?:blob|tree)/main/(.+)", href)
-            if match:
-                self.assertTrue((ROOT / match.group(1)).exists(), href)
+        for name, links in self.links.items():
+            self.assertEqual(len(links.ids), len(set(links.ids)), name)
+            for href in links.hrefs:
+                if not href.startswith("https://"):
+                    file, _, target = href.partition("#")
+                    self.assertTrue((ROOT / "site" / (file or name)).is_file(), href)
+                    if target:
+                        self.assertIn(target, self.links[file or name].ids, href)
+                match = re.search(r"ontology-core/(?:blob|tree)/main/(.+)", href)
+                if match:
+                    self.assertTrue((ROOT / match.group(1)).exists(), href)
+
+    def test_pages_share_menu_and_footer(self):
+        def shared(page):
+            menu = re.search(r'<header class="top">.*?</header>', page, re.S)[0]
+            return menu.replace(' aria-current="page"', ""), re.search(r"<footer>.*?</footer>", page, re.S)[0]
+        for name, page in PAGES.items():
+            self.assertEqual(shared(page), shared(PAGES["index.html"]), name)
+            self.assertIn(f'<a href="{name}" aria-current="page">', page)
+
+    def test_old_homepage_links_still_lead_somewhere(self):
+        moved = json.loads(re.search(r"const moved = (\{.*?\});", PAGES["index.html"])[1])
+        self.assertEqual(len(moved), 15)
+        for target, page in moved.items():
+            self.assertIn(target, self.links[page + ".html"].ids)
+            self.assertNotIn(target, self.links["index.html"].ids)
+
+    def test_map_follows_the_core(self):
+        self.assertEqual({c["id"] for c in MAP["concepts"]}, set(CORE["entities"]))
+        labels = dict(re.findall(r'data-entity="(\w+)"><h3>(\S+) ', PAGE))
+        self.assertEqual({c["id"]: c["label"] for c in MAP["concepts"]}, labels)
+        things = {t["id"]: t for t in MAP["things"]}
+        for urn, thing in things.items():
+            self.assertRegex(urn, rf"^urn:onto:[a-z-]+:{thing['type']}:[\w-]+$")
+            for field in CORE["fact_envelope"]["required"]:
+                self.assertTrue(thing[field], f"{urn} {field}")
+            for relation in thing["relations"]:
+                target = CORE["entities"][thing["type"]]["relations"][relation["name"]]
+                self.assertIn(things[relation["to"]]["type"], target if isinstance(target, list) else [target])
+        repos = {r["id"] for r in MAP["repos"]}
+        for name in MAP["names"]:
+            self.assertIn(name["thing"], things)
+            self.assertIn(name["repo"], repos)
+        self.assertEqual({n["thing"] for n in MAP["names"]}, set(things))
 
     def test_commands_name_existing_files(self):
         paths = re.findall(r"(?<![\w/-])(?:tools|examples|tests)/[\w./-]*\w", TEXT)
@@ -86,6 +126,8 @@ class SiteTest(unittest.TestCase):
         counts = Counter(f["severity"] for f in findings)
         for severity in ("block", "warn", "info"):
             self.assertRegex(PAGE, rf'id="n-{severity}">{counts[severity]}<')
+        for severity, shown in re.findall(r'data-n="(\w+)">(\d+)<', PAGE):
+            self.assertEqual(int(shown), counts[severity])
 
     def test_demo_rows(self):
         with open(DIRTY / "sales_2026.csv", encoding="utf-8-sig", newline="") as f:

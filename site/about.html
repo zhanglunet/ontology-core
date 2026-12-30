@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>能做什么 · ontology-core</title>
+<meta name="description" content="本体是什么，给谁用，为什么数据不用搬家，现在还做不到什么。">
+<meta property="og:title" content="能做什么 · ontology-core">
+<meta property="og:description" content="本体是什么，给谁用，为什么数据不用搬家，现在还做不到什么。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ontology-core.pages.dev/about">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="index.html"><img src="favicon.svg" alt="">ontology-core</a><nav aria-label="全站栏目"><a href="index.html">首页</a><a href="about.html" aria-current="page">能做什么</a><a href="example.html">看个例子</a><a href="how.html">怎么运作</a><a href="start.html">开始使用</a><a href="help.html">常见问题</a><a href="https://github.com/zhanglunet/ontology-core">GitHub</a></nav></div></header>
+<main class="wrap">
+<div class="head"><h1>能做什么</h1><p class="lead">本体就是一份大家共用的“业务词典”：有哪些东西，它们怎么关联，依据在哪，谁能看。</p><nav class="here" aria-label="本页目录"><a href="#what">是什么，给谁用</a><a href="#why">为什么数据不搬家</a><a href="#limits">现在还做不到的</a></nav></div>
+
+<section id="what">
+<h2>它是什么，给谁用</h2>
+<p class="sub">这个仓库放的是所有仓库共用的那一部分。</p>
+<div class="grid g3">
+  <div class="card"><h3>是什么</h3><p>一套定义、一组格式规范、五个检查命令，以及一个让智能体照着做的 skill。</p></div>
+  <div class="card"><h3>给谁</h3><p>有好几个系统要互相引用数据的团队，尤其是打算让智能体读这些数据的团队。</p></div>
+  <div class="card"><h3>不做什么</h3><p>不存你的数据，不提供查询服务，也不是平台。查询、推理和动作由你自己的平台负责。</p></div>
+</div>
+</section>
+
+<section id="why">
+<h2>为什么用联邦式</h2>
+<p class="sub">要让多个仓库说同一种话，常见的两种做法都会出问题。</p>
+<div class="grid g3">
+  <div class="card"><span class="tag r">各抄一份</span><h3>十个仓库，十份走样的本体</h3><p>每个仓库都改自己那份，半年后同一个词在两边已经不是一个意思。</p></div>
+  <div class="card"><span class="tag r">集中一处</span><h3>数据搬到一起，权限边界没了</h3><p>原来只有销售能看的数据，进了大库以后很难再说清谁能看。</p></div>
+  <div class="card"><span class="tag g">联邦式</span><h3>语义统一，数据留在原地</h3><p>核心只有一份。各仓库可以扩展它，但不能重新定义它，数据和权限仍归各仓库管。</p></div>
+</div>
+</section>
+
+<section id="limits">
+<h2>现在还做不到的</h2>
+<p class="sub">决定要不要用之前，先看这两条。</p>
+<div class="grid g2">
+  <div class="card"><h3>没有现成的平台适配器</h3><p>发布到平台的接口目前只有 <a href="https://github.com/zhanglunet/ontology-core/blob/main/spec/adapter.md">规范</a>，没有代码，要按你的平台来写。</p></div>
+  <div class="card"><h3>检查不是万能的</h3><p>状态、金额和日期列靠列名识别，名字不典型会漏。制度文档只认响应时限和退款上限两种数字。没有拦截不等于没有问题。</p></div>
+</div>
+</section>
+
+<a class="next" href="example.html"><span>接着看</span><b>看它查出了什么 →</b></a>
+</main>
+<footer><div class="wrap">ontology-core · MIT 许可证 · <a href="https://github.com/zhanglunet/ontology-core">GitHub</a> · <a href="https://github.com/zhanglunet/ontology-core/issues">反馈</a>。本站的数据全部虚构。</div></footer>
+<script src="site.js"></script>
+</body>
+</html>

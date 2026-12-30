@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>怎么运作 · ontology-core</title>
+<meta name="description" content="从原始资料到可以放心查询的七步，三道门各查什么，12 个核心实体怎么关联。">
+<meta property="og:title" content="怎么运作 · ontology-core">
+<meta property="og:description" content="从原始资料到可以放心查询的七步，三道门各查什么，12 个核心实体怎么关联。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ontology-core.pages.dev/how">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="index.html"><img src="favicon.svg" alt="">ontology-core</a><nav aria-label="全站栏目"><a href="index.html">首页</a><a href="about.html">能做什么</a><a href="example.html">看个例子</a><a href="how.html" aria-current="page">怎么运作</a><a href="start.html">开始使用</a><a href="help.html">常见问题</a><a href="https://github.com/zhanglunet/ontology-core">GitHub</a></nav></div></header>
+<main class="wrap">
+<div class="head"><h1>怎么运作</h1><p class="lead">资料进来，过三道门，才能给人和智能体用。</p><nav class="here" aria-label="本页目录"><a href="#flow">全景</a><a href="#gates">三道门各查什么</a><a href="#fact">事实要带什么</a><a href="#core">12 个核心实体</a></nav></div>
+
+<section id="flow">
+<h2>全景：从原始资料到可以放心查询</h2>
+<p class="sub">智能体可以起草，但能不能过关由确定性的程序和人来定。蓝色的是三道门。</p>
+<ol class="flow">
+  <li><b>源资料</b>导出的表格、制度文档，加一份来源清单</li>
+  <li class="b"><b>第一道门：入口</b>资料齐不齐，有没有说明</li>
+  <li><b>起草本体</b>人或智能体写六个 JSON 文件</li>
+  <li class="b"><b>第二道门：质证</b>数据本身有没有错</li>
+  <li><b>载入平台</b>单向发布到你的平台</li>
+  <li class="b"><b>第三道门：验收</b>用问题检查能不能答对</li>
+  <li><b>投入使用</b>人和智能体开始查询</li>
+</ol>
+<p class="back">使用中发现的问题，以 issue 或 PR 的形式回到仓库修改，再重新过门。Git 是唯一事实来源，不在平台上直接改定义。</p>
+</section>
+
+<section id="gates">
+<h2>三道门</h2>
+<p class="sub">底线只有一条：<b>对静默错误零容忍</b>。错了但已标出的，可以只提醒；错了却没标出的，一律拦截。</p>
+<div class="grid g3">
+  <div class="card"><span class="tag b">起草之前</span><h3>入口：资料说清楚了吗</h3><p><code>entry.py</code> 拿来源清单逐项核对文件。这些会拦截：</p><ul><li>缺文件、读不了、行数对不上</li><li>数字没写单位</li><li>状态码没人解释</li><li>制度文档没写生效日期</li></ul></div>
+  <div class="card"><span class="tag b">载入之前</span><h3>质证：数据对得上吗</h3><p><code>cross_examine.py</code> 用确定性规则盘问数据。这些会拦截：</p><ul><li>同一个实体登记了多次</li><li>元和万元混在一列</li><li>引用了不存在的对象</li><li>两份制度的数字互相矛盾</li></ul></div>
+  <div class="card"><span class="tag b">载入之后</span><h3>验收：真的能答对吗</h3><p><code>accept.py</code> 拿事先写好答案的问题去查导出的数据。这些会拦截：</p><ul><li>答案和预期不一致</li><li>问题没法执行</li><li>查到的事实缺少证据、时间、版本或权限</li></ul></div>
+</div>
+</section>
+
+<section id="fact">
+<h2>没有证据的说法不算事实</h2>
+<p class="sub">每条事实都要带四样东西，缺一样就会被拦下。下面是虚构示例里的一条决策。</p>
+<div class="scroll"><table class="stack"><thead><tr><th>要回答的问题</th><th>字段</th><th>示例</th></tr></thead><tbody>
+<tr><td>依据在哪</td><td><code>evidence</code></td><td>minutes/demo-001#item-1，即会议纪要的第 1 条</td></tr>
+<tr><td>什么时候记的</td><td><code>recorded_at</code></td><td>2026-12-01</td></tr>
+<tr><td>是第几版</td><td><code>version</code></td><td>1</td></tr>
+<tr><td>谁能看</td><td><code>data_scope</code></td><td>participants，即参会人</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="core">
+<h2>12 个核心实体</h2>
+<p class="sub">只收通用的概念。每张卡片列出从它出发的关系。你的业务概念放在自己的仓库里，从这些实体扩展。</p>
+<div class="grid g4">
+  <div class="card ent" data-entity="Person"><h3>人员 <code>Person</code></h3><ul><li>属于组织 <code>member_of</code></li></ul></div>
+  <div class="card ent" data-entity="Organization"><h3>组织 <code>Organization</code></h3><ul><li>隶属上级组织 <code>part_of</code></li></ul></div>
+  <div class="card ent" data-entity="Project"><h3>项目 <code>Project</code></h3><ul><li>由人员或组织负责 <code>owned_by</code></li></ul></div>
+  <div class="card ent" data-entity="Task"><h3>任务 <code>Task</code></h3><ul><li>分给人员或智能体 <code>assigned_to</code></li><li>有证据 <code>evidenced_by</code></li></ul></div>
+  <div class="card ent" data-entity="Document"><h3>文档 <code>Document</code></h3><ul><li>由人员撰写 <code>authored_by</code></li><li>关于项目或会议 <code>about</code></li></ul></div>
+  <div class="card ent" data-entity="Meeting"><h3>会议 <code>Meeting</code></h3><ul><li>有人员参加 <code>attended_by</code></li></ul></div>
+  <div class="card ent" data-entity="Decision"><h3>决策 <code>Decision</code></h3><ul><li>在会议上作出 <code>decided_in</code></li><li>产生任务 <code>spawns</code></li></ul></div>
+  <div class="card ent" data-entity="Contract"><h3>合同 <code>Contract</code></h3><ul><li>对照文档审查 <code>reviewed_against</code></li></ul></div>
+  <div class="card ent" data-entity="Agent"><h3>智能体 <code>Agent</code></h3><ul><li>具备能力 <code>has_capability</code></li></ul></div>
+  <div class="card ent" data-entity="Capability"><h3>能力 <code>Capability</code></h3><ul><li>由智能体或组织提供 <code>provided_by</code></li></ul></div>
+  <div class="card ent" data-entity="Evidence"><h3>证据 <code>Evidence</code></h3><ul><li>支持任何实体 <code>supports</code></li></ul></div>
+  <div class="card ent" data-entity="Permission"><h3>权限 <code>Permission</code></h3><ul><li>管理任何实体 <code>governs</code></li></ul></div>
+</div>
+</section>
+
+<a class="next" href="start.html"><span>接着看</span><b>开始使用 →</b></a>
+</main>
+<footer><div class="wrap">ontology-core · MIT 许可证 · <a href="https://github.com/zhanglunet/ontology-core">GitHub</a> · <a href="https://github.com/zhanglunet/ontology-core/issues">反馈</a>。本站的数据全部虚构。</div></footer>
+<script src="site.js"></script>
+</body>
+</html>

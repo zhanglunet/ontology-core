@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>常见问题和版本 · ontology-core</title>
+<meta name="description" content="问得最多的几件事，以及每个版本改了什么。">
+<meta property="og:title" content="常见问题和版本 · ontology-core">
+<meta property="og:description" content="问得最多的几件事，以及每个版本改了什么。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ontology-core.pages.dev/help">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="index.html"><img src="favicon.svg" alt="">ontology-core</a><nav aria-label="全站栏目"><a href="index.html">首页</a><a href="about.html">能做什么</a><a href="example.html">看个例子</a><a href="how.html">怎么运作</a><a href="start.html">开始使用</a><a href="help.html" aria-current="page">常见问题</a><a href="https://github.com/zhanglunet/ontology-core">GitHub</a></nav></div></header>
+<main class="wrap">
+<div class="head"><h1>常见问题和版本</h1><p class="lead">问得最多的几件事，以及每个版本改了什么。</p><nav class="here" aria-label="本页目录"><a href="#faq">常见问题</a><a href="#log">版本</a></nav></div>
+
+<section id="faq">
+<h2>常见问题</h2>
+<details open><summary>能不能让智能体直接写本体？</summary><p>可以起草。我们的试验里，数据干净时智能体起草的本体全部达到验收线；数据脏时，来源追溯和识别陷阱两项不达标。所以归一、单位换算和冲突裁定交给确定性规则和人，起草结果要过三道门。</p></details>
+<details><summary>我只有一个仓库，用得上吗？</summary><p>三道门可以单独用。共享核心和稳定编号的好处，要等到有第二个系统引用你的数据时才明显。</p></details>
+<details><summary>核心实体不够用怎么办？</summary><p>在自己的 <code>model.json</code> 里扩展，例如让“议程”扩展 <code>core:Document</code>。不能重新定义核心已有的概念。如果好几个仓库都需要同一个概念，再提议加进核心。</p></details>
+<details><summary>工具会改我的数据，或者把数据传出去吗？</summary><p>不会。命令在你自己的机器上运行，只读文件，不联网，结果打印在屏幕上。报告默认会引用单元格原文，分享前请留意。只有第一道门可以加 <code>--counts-only</code>，不显示原文。</p></details>
+<details><summary>核心升级了，我必须跟着升吗？</summary><p>不必。主版本相同时，新的核心可以读按旧版本写的文件，各仓库可以分开升级。升级前看一眼更新日志，因为新版本可能查出以前漏掉的问题。</p></details>
+<details><summary>公司内部的概念和人员名单放哪？</summary><p>放在你自己的私有仓库，不要改核心，也不要提交到公开仓库。做法见 <a href="https://github.com/zhanglunet/ontology-core/blob/main/spec/enterprise-deployment.md">enterprise-deployment.md</a>。</p></details>
+</section>
+
+<section id="log">
+<h2>版本</h2>
+<ul>
+  <li><b>0.5.0</b>（2026-12-29）：质证能查日期先后、空白金额和负数，金额异常会写明是哪几行；治理规范补上定义的可见范围、审批和导出。核心定义没有变化。</li>
+  <li><b>0.4.0</b>（2026-12-29）：加入可以直接安装的 skill；入口检查会拦截整列读不出日期的日期列。核心定义没有变化。</li>
+  <li><b>0.3.0</b>（2026-12-28）：加入第一道门 <code>entry.py</code>，核心定义没有变化。</li>
+  <li><b>0.2.0</b>（2026-12-26）：第一个正式发布的版本。属性可以声明类型、单位和唯一性，质证时按声明检查。</li>
+</ul>
+<p>完整记录见 <a href="https://github.com/zhanglunet/ontology-core/blob/main/CHANGELOG.md">更新日志</a>。遇到问题或有建议，请 <a href="https://github.com/zhanglunet/ontology-core/issues/new">提一个 issue</a>，不要贴真实的业务数据。</p>
+</section>
+
+<a class="next" href="index.html"><span>接着看</span><b>回首页 →</b></a>
+</main>
+<footer><div class="wrap">ontology-core · MIT 许可证 · <a href="https://github.com/zhanglunet/ontology-core">GitHub</a> · <a href="https://github.com/zhanglunet/ontology-core/issues">反馈</a>。本站的数据全部虚构。</div></footer>
+<script src="site.js"></script>
+</body>
+</html>
