@@ -236,6 +236,82 @@ class EntryTest(unittest.TestCase):
                     self.assertEqual(self.run_gate(), [])
                     self.assertEqual(self.found("warn"), [])
 
+    def column(self, name, cells, spec):
+        """Findings of one more column, as {severity: checks}, next to clean ones."""
+        self.setUp()
+        self.files["orders.csv"] = f"no,amount,status,{name}\n" + "".join(
+            f'SO{n},{n},open,"{c}"\n' for n, c in enumerate(cells))
+        self.orders["rows"] = len(cells)
+        if spec is not None:
+            self.orders["columns"][name] = spec
+        return self.run_gate(), self.found("warn")
+
+    def test_states_are_known_by_their_values(self):
+        text = {"type": "string"}
+        many = ["已下单", "待审批", "已发货", "部分到货", "已完成", "已取消", "审批中"] * 2
+        for name, cells, spec, blocks, warns in (
+                ("进展", ["已付款", "待付款"] * 2, text, 1, []),
+                ("进展", ["已付款", "待付款"] * 2, None, 1, []),
+                ("进展", many, text, 1, []),
+                ("stage", ["Open", "in progress"] * 2, text, 1, []),
+                ("进展", ["已付款"] * 19 + ["3"], text, 1, []),
+                ("进展", ["已付款", "待付款"] * 2, {"type": "string", "notes": "说明"}, 0, []),
+                ("进展", ["已付款", "待付款"] * 2, {"enum": ["已付款", "待付款"]}, 0, []),
+                ("进展", ["已付款", "待付款", "已取消"], text, 0, ["possible_codes"]),
+                ("事项名称", ["待付款", "待付款"], text, 0, []),
+                ("备注", ["已付款", "已付款", "", "", ""], text, 0, []),
+                ("备注", ["已付款", "客户要求月底前送到", "已付款", "请先电话联系"], text, 0, []),
+                ("学历", ["高中", "初中"] * 2, text, 0, []),
+                ("大区", ["华中", "华东"] * 2, text, 0, [])):
+            with self.subTest((name, cells, spec)):
+                self.assertEqual(self.column(name, cells, spec),
+                                 (["undeclared_codes"] * blocks, warns))
+
+    def test_amounts_are_known_by_their_values(self):
+        text, noted = {"type": "string"}, {"type": "string", "notes": "说明"}
+        for name, cells, spec, block, warn in (
+                ("费用", ["¥1,200", "35.5万"], text, 1, 0),
+                ("费用", ["USD 100", "200 usd"], text, 1, 0),
+                ("费用", ["1200美元", "人民币3万元"], text, 1, 0),
+                ("费用", ["¥1,200", "35.5万"], noted, 0, 1),
+                ("费用", ["¥1,200", "面议"], text, 0, 1),
+                ("费用", ["1,200", "980"], text, 0, 1),
+                ("费用", ["1200.50", "980"], text, 0, 1),
+                ("费用", ["1200.50", "980"], noted, 0, 0),
+                ("科目代码", ["1001.01", "1001.02"], text, 0, 0),
+                ("电话", ["13800000000", "01000000000"], text, 0, 0),
+                ("章节", ["1.10", "2.35"], text, 0, 0),
+                ("重量", ["5 kg", "6 kg"], text, 0, 0)):
+            with self.subTest((name, cells, spec)):
+                self.assertEqual(self.column(name, cells, spec),
+                                 (["amount_as_text"] * block, ["amount_as_text"] * warn))
+        self.assertEqual(self.column("费用", ["USD 100", "面议"], None)[0], ["undeclared_number"])
+
+    def test_a_currency_column_is_known_by_its_values(self):
+        text = {"type": "string"}
+        for header, first, second, unit, blocks in (
+                ("结算", "CNY", "USD", "元", 1), ("结算", "CNY", "人民币", "元", 0),
+                ("结算", "CNY", "THB", "元", 1), ("结算", "CNY", "USD", "见结算", 0),
+                ("结算", "CNY", "USD", "元（见结算）", 0), ("结算", "电汇", "USD", "元", 0),
+                # Which of two columns the amount follows is unknown if one agrees.
+                ("原币,本币", "USD,CNY", "EUR,CNY", "元", 0),
+                ("原币,本币", "USD,EUR", "EUR,USD", "元", 2),
+                ("结算,币种", "USD,CNY", "USD,CNY", "元", 0)):
+            with self.subTest((header, first, second, unit)):
+                self.setUp()
+                self.files["orders.csv"] = (f"no,amount,status,{header}\nSO1,1,open,{first}\n"
+                                            f"SO2,2,open,{second}\n")
+                self.orders["columns"]["amount"]["unit"] = unit
+                self.orders["columns"].update({c: dict(text) for c in header.split(",")})
+                self.assertEqual(self.run_gate(), ["currency_mismatch"] * blocks)
+        self.column("结算", ["CNY"] * 19 + ["见合同"], text)
+        self.assertEqual(self.found("block"), ["currency_mismatch"])
+        self.files["orders.csv"] = "no,amount,status,结算\nSO1,1,open,USD\nSO2,2,open,USD\n"
+        self.orders["rows"] = 2
+        self.orders["columns"] = {**copy.deepcopy(INVENTORY["sources"]["orders.csv"]["columns"]),
+                                  "结算": {"type": "string", "notes": "客户的本国货币"}}
+        self.assertEqual(self.run_gate(), [])
+
     def test_references_may_repeat(self):
         self.files["orders.csv"] = "no,amount,status,manager_id,客户编号\n" + "".join(
             f"SO{n},{n},open,E1,C1\n" for n in range(6))

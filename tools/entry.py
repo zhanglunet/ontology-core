@@ -34,10 +34,6 @@ SOURCE_KEYS = {"origin", "data_scope", "notes"}
 TABLE_KEYS = SOURCE_KEYS | {"rows", "columns"}
 DOCUMENT_KEYS = SOURCE_KEYS | {"effective_from"}
 TABLE_EXTENSIONS = (".csv", ".json", ".jsonl")
-# Wider than cross_examine.is_number: "3.5万" and "¥1,200" need a unit most of all.
-NUMERIC_RE = re.compile(
-    r"[+-]?\s*[¥￥$€£]?\s*[+-]?(\d[\d,，]*(\.\d*)?|\.\d+)([eE][+-]?\d+)?"
-    r"\s*([%％‰]|[十百千万亿]*[元块]?|[A-Za-z]{1,3})")
 # The last word of a column name says what the column is: 合同状态, order_status.
 STATUS_NAMES = ("状态", "等级", "级别", "优先级")
 REFERENCE_NAMES = ("id", "no", "编号")  # they point at records, and repeat
@@ -45,15 +41,40 @@ PARTY_NAMES = ("名称", "姓名", "主体", "name")  # one party may appear in 
 DATE_NAMES = ("日期", "date")
 AMOUNT_NAMES = ("金额", "价款", "单价", "总价", "amount", "amt", "price")
 CURRENCY_NAMES = ("币种", "币别", "货币", "currency")
-MONEY_RE = re.compile(r"[¥￥$€£]|[百千万亿元块]$")
 CURRENCIES = {name: code for code, names in {
     "CNY": ("cny", "rmb", "人民币", "人民币元", "元人民币", "元", "¥", "￥"),
     "USD": ("usd", "美元", "美金", "$", "us$"),
     "EUR": ("eur", "欧元", "€"),
     "GBP": ("gbp", "英镑", "£"),
-    "HKD": ("hkd", "港币", "港元"),
+    "HKD": ("hkd", "港币", "港元", "hk$"),
     "JPY": ("jpy", "日元"),
+    "SGD": ("sgd", "新加坡元"),
+    "AUD": ("aud", "澳元"),
+    "CAD": ("cad", "加元", "加拿大元"),
+    "KRW": ("krw", "韩元"),
+    "THB": ("thb", "泰铢"),
+    "TWD": ("twd", "新台币", "台币"),
+    "CHF": ("chf", "瑞士法郎"),
+    "MYR": ("myr", "林吉特"),
+    "VND": ("vnd", "越南盾"),
 }.items() for name in names}
+CURRENCY = "|".join(re.escape(name) for name in sorted(CURRENCIES, key=len, reverse=True))
+# Wider than cross_examine.is_number: "3.5万" and "USD 1,200" need a unit most of all.
+NUMERIC_RE = re.compile(
+    rf"[+-]?\s*({CURRENCY})?\s*[+-]?(\d[\d,，]*(\.\d*)?|\.\d+)([eE][+-]?\d+)?"
+    rf"\s*([%％‰]|[十百千万亿]*({CURRENCY}|块)?|[A-Za-z]{{1,3}})", re.IGNORECASE)
+MONEY_RE = re.compile(rf"{CURRENCY}|[百千万亿块]$", re.IGNORECASE)  # within a NUMERIC_RE match
+# How systems print amounts, 1,200 or 1200.50, though 1001.01 may be an account code.
+AMOUNT_FORMAT_RE = re.compile(r"[+-]?(\d{1,3}([,，]\d{3})+(\.\d+)?|\d{3,}\.\d{2})")
+CODE_NAMES = REFERENCE_NAMES + ("号", "编码", "代码", "版本", "code", "version")
+# 高中 and 华中 are not states, so 中 needs two characters before it.
+STATE_RE = re.compile(
+    r"(已|待|未|部分)[\u4e00-\u9fff]{1,4}|正在[\u4e00-\u9fff]{2,4}|[\u4e00-\u9fff]{2,3}中"
+    r"|完成|关闭|取消|作废|驳回|通过|不通过|拒绝|生效|失效|有效|无效|终止|中止|暂停|挂起|新建|草稿"
+    r"|正常|异常|启用|停用|冻结|归档|逾期|在职|离职"
+    r"|open|closed|pending|(un)?paid|(in)?active|draft|done|cancell?ed|approved|rejected"
+    r"|in[ _-]?progress|(in)?complete|completed|processing|shipped|delivered|submitted|resolved"
+    r"|overdue|expired|failed|suspended|on[ _-]?hold|to[ _-]?do", re.IGNORECASE)
 TOTAL_RE = re.compile(r"((本页|本月|本年)?(合计|总计|小计|共计|累计)|(sub|grand )?total)"
                       r"\s*([:：(（].*)?", re.IGNORECASE)
 
@@ -94,6 +115,11 @@ def looks_coded(values):
     distinct = set(values)
     return (len(values) >= 6 and len(distinct) <= 5 and len(values) >= 2 * len(distinct)
             and not all(cx.parse_date(v)[1] for v in distinct))
+
+
+def mostly(found, values):
+    """Whether nearly all values are of one kind; a typo or an old code may be among them."""
+    return len(values) >= 2 and len(found) >= 0.9 * len(values)
 
 
 class EntryCheck:
@@ -279,36 +305,60 @@ class EntryCheck:
             values = [r[col].strip() for r in rows if r[col].strip()]
             numeric = [v for v in values if NUMERIC_RE.fullmatch(v)]
             col_spec = columns.get(col, {})
+            explained = is_text(col_spec.get("notes"))  # settles a guess made from the values
+            # A few remarks such as 已付款 in a mostly blank column are not its states.
+            states = [v for v in values if STATE_RE.fullmatch(v)]
+            of_states = (mostly(states, values) and 2 * len(values) >= len(rows)
+                         and col_spec.get("type", "string") == "string" and not explained
+                         and not self.explains_codes(col_spec)
+                         and not named_like(col, REFERENCE_NAMES + PARTY_NAMES))
             if named_like(col, cx.ENUM_COLS + STATUS_NAMES) and values and not self.explains_codes(col_spec):
                 self.add("undeclared_codes", "block",
                          f"{fn}.{col}: declare the enum or code_table that explains "
                          f"{cx.samples(values)}", file=fn, column=col)
+            elif of_states and len(states) >= 2 * len(set(states)):
+                self.add("undeclared_codes", "block",
+                         f"{fn}.{col}: {len(states)}/{len(values)} value(s) read like states "
+                         f"{cx.samples(states)}; declare the enum or code_table that explains "
+                         "them, or say in notes what the column holds",
+                         file=fn, column=col, count=len(states))
             elif any(k in col_spec for k in ("type", "enum", "code_table")):
                 if col_spec.get("type") == "string" and "enum" not in col_spec \
                         and "code_table" not in col_spec:
                     money = [v for v in numeric if MONEY_RE.search(v)]
+                    printed = [v for v in numeric if AMOUNT_FORMAT_RE.fullmatch(v)]
                     if numeric and named_like(col, AMOUNT_NAMES):
                         self.add("amount_as_text", "block",
                                  f"{fn}.{col}: declared as text, but {len(numeric)}/{len(values)} "
                                  f"value(s) are amounts {cx.samples(numeric)}; declare type and "
                                  "unit", file=fn, column=col, count=len(numeric))
                     elif money:
-                        self.add("amount_as_text", "warn",
+                        certain = mostly(money, values) and not explained
+                        self.add("amount_as_text", "block" if certain else "warn",
                                  f"{fn}.{col}: declared as text, but {len(money)}/{len(values)} "
-                                 f"value(s) look like amounts {cx.samples(money)}",
+                                 f"value(s) look like amounts {cx.samples(money)}"
+                                 + ("; declare type and unit, or say in notes what the column "
+                                    "holds" if certain else ""),
                                  file=fn, column=col, count=len(money))
+                    elif printed and len(numeric) == len(values) and not explained \
+                            and not named_like(col, CODE_NAMES):
+                        self.add("amount_as_text", "warn",
+                                 f"{fn}.{col}: declared as text, but {len(printed)}/{len(values)} "
+                                 f"value(s) are written like amounts {cx.samples(printed)}; "
+                                 "declare type and unit, or say in notes what the column holds",
+                                 file=fn, column=col, count=len(printed))
                     else:
                         if values and len(numeric) == len(values):
                             numeric_text.append(col)
                         if values and named_like(col, DATE_NAMES) \
-                                and not is_text(col_spec.get("notes")):
+                                and not explained:
                             readable = sum(bool(cx.parse_date(v)[1]) for v in values)
                             self.add("date_as_text", "warn",
                                      f"{fn}.{col}: declared as text, {readable}/{len(values)} "
                                      "value(s) are plain dates; declare type date, or say in "
                                      "notes what else the column holds",
                                      file=fn, column=col, count=len(values) - readable)
-                        elif looks_coded(values) and not is_text(col_spec.get("notes")) \
+                        elif of_states or looks_coded(values) and not explained \
                                 and not named_like(col, REFERENCE_NAMES + PARTY_NAMES):
                             few_values[col] = cx.samples(values)
                 self.check_values(fn, col, col_spec, values)
@@ -335,17 +385,27 @@ class EntryCheck:
     def check_currency(self, fn, columns, rows):
         """Whether the currency column agrees with the unit of each amount. A
         unit that names that column, such as 见币种, leaves it to each row."""
-        for col in (c for c in rows[0] if named_like(c, CURRENCY_NAMES)):
-            values = [r[col].strip() for r in rows if r[col].strip()]
+        held = {}  # column: (value, its currency) for each filled cell
+        for col in rows[0]:
             name = columns.get(col, {}).get("code_table")
             codes = self.code_tables.get(name, {}) if isinstance(name, str) else {}
-            for amount, spec in columns.items():
-                unit = spec.get("unit")
-                expected = currency(unit, qualified=True) if isinstance(unit, str) else None
-                if not expected or col in unit or amount not in rows[0]:
-                    continue
-                other = [v for v in values if currency(cx.to_text(codes.get(v, v))) != expected]
-                if other:
+            held[col] = [(v, currency(cx.to_text(codes.get(v, v))))
+                         for v in (r[col].strip() for r in rows) if v]
+        named = [c for c in held if named_like(c, CURRENCY_NAMES)]
+        # Without such a name, a column that holds currencies is one.
+        guessed = [] if named else [
+            c for c, cells in held.items() if mostly([v for v, code in cells if code], cells)
+            and not is_text(columns.get(c, {}).get("notes"))]
+        for amount, spec in columns.items():
+            unit = spec.get("unit")
+            expected = currency(unit, qualified=True) if isinstance(unit, str) else None
+            if not expected or amount not in rows[0]:
+                continue
+            others = {c: [v for v, code in held[c] if code != expected] for c in named + guessed}
+            if guessed and (not all(others.values()) or any(c in unit for c in guessed)):
+                continue  # one guessed column agrees; the rest may be about something else
+            for col, other in others.items():
+                if other and col not in unit:
                     self.add("currency_mismatch", "block",
                              f"{fn}.{amount}: declared in {unit}, but {col} says otherwise in "
                              f"{len(other)} row(s) {cx.samples(other)}; split the amounts by "
