@@ -19,7 +19,8 @@
     el.textContent = one.label;
     stage.appendChild(el);
     var node = { layer: layer, one: one, el: el };
-    el.addEventListener('click', function (e) { e.stopPropagation(); if (!dragged) select(node); });
+    // 刚拖动过就不算点击；detail 为 0 是键盘按的，照常选中。
+    el.addEventListener('click', function (e) { e.stopPropagation(); if (!dragged || e.detail === 0) select(node); });
     nodes.push(node);
     if (one.id) byId[one.id] = node;
     return node;
