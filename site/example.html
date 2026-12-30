@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>看个例子 · ontology-core</title>
+<meta name="description" content="一份看起来正常的数据，查出了哪些问题；一个人有好几个名字，怎么对上。">
+<meta property="og:title" content="看个例子 · ontology-core">
+<meta property="og:description" content="一份看起来正常的数据，查出了哪些问题；一个人有好几个名字，怎么对上。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ontology-core.pages.dev/example">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="index.html"><img src="favicon.svg" alt="">ontology-core</a><nav aria-label="全站栏目"><a href="index.html">首页</a><a href="about.html">能做什么</a><a href="example.html" aria-current="page">看个例子</a><a href="how.html">怎么运作</a><a href="start.html">开始使用</a><a href="help.html">常见问题</a><a href="https://github.com/zhanglunet/ontology-core">GitHub</a></nav></div></header>
+<main class="wrap">
+<div class="head"><h1>看个例子</h1><p class="lead">两个例子都来自仓库，数据是虚构的，结果是工具真实跑出来的。</p><nav class="here" aria-label="本页目录"><a href="#demo">一份看起来正常的数据</a><a href="#identity">同一个人有很多名字</a></nav></div>
+
+<section id="demo">
+<h2>演示：一份看起来正常的数据</h2>
+<p class="sub">仓库里有一套故意埋了错误的虚构数据，共 5 张表、3 份制度文档。下面是订单表里的五行，标红的都有问题。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="有问题的订单示例"><table class="data"><thead><tr><th>订单</th><th>客户</th><th>产品</th><th>金额</th><th>日期</th><th>状态</th></tr></thead><tbody>
+<tr><td>SO1001</td><td>虚构客户01</td><td>p08</td><td>49800</td><td><mark>09/04/2025</mark></td><td><mark>1</mark></td></tr>
+<tr><td>SO1010</td><td>CUST-009</td><td>P08</td><td><mark>4.98</mark></td><td>19/11/2025</td><td>已交付</td></tr>
+<tr><td>SO2001</td><td><mark>虚构客户90有限公司</mark></td><td>P01</td><td>99600</td><td>2025-10-01</td><td>已交付</td></tr>
+<tr><td>SO2101</td><td>C005</td><td><mark>P04</mark></td><td>9800</td><td>2025-09-15</td><td>已付款</td></tr>
+<tr><td>SO2201</td><td>C008</td><td>P02</td><td>9800</td><td><mark>2027-03-01</mark></td><td>待付款</td></tr>
+</tbody></table></div>
+<p class="sub" style="margin-top:18px">对整套数据运行第二道门，得到：</p>
+<ul class="nums"><li><b style="color:var(--red)" id="n-block">14</b>处拦截</li><li><b style="color:var(--org)" id="n-warn">10</b>处提醒</li><li><b id="n-info">6</b>条统计</li></ul>
+<div class="scroll"><table class="stack"><thead><tr><th>查出的问题</th><th>如果没查出来</th></tr></thead><tbody>
+<tr><td><b>金额单位混用</b>：96 个金额里有 18 个疑似用了万元</td><td>4.98 万元被当成 4.98 元，汇总少算</td></tr>
+<tr><td><b>重复客户</b>：5 组名称各登记了两次</td><td>同一个客户被数成两个</td></tr>
+<tr><td><b>孤儿引用</b>：3 笔订单的客户不在客户表里</td><td>智能体可能编一个客户来凑数</td></tr>
+<tr><td><b>下架后仍有订单</b>：产品 P04 下架后还有 6 笔</td><td>违反规范的订单混在正常数据里</td></tr>
+<tr><td><b>制度矛盾</b>：A 级客户的响应时限，一份写 2 小时，一份写 4 小时</td><td>答哪个全凭运气</td></tr>
+<tr><td><b>汇报关系成环</b>：员工01 和员工02 互为上级</td><td>按层级查询时绕不出来</td></tr>
+<tr><td><b>日期有歧义</b>：09/04/2025 可能是 4 月 9 日，也可能是 9 月 4 日</td><td>猜错月份，没人知道</td></tr>
+</tbody></table></div>
+<p class="sub" style="margin-top:12px">工具只标出问题，不替你改数据，也不猜。想自己跑：<code>python3 tools/cross_examine.py tests/fixtures/cross_examine/dirty</code></p>
+</section>
+
+<section id="identity">
+<h2>同一个人有很多名字，编号只有一个</h2>
+<p class="sub">身份注册表把姓名、邮箱、工号和聊天账号都对到一个稳定编号。编号一经发布，不复用，也不改含义。</p>
+<div class="grid g2">
+  <div class="card"><span class="tag g">查得到</span><h3><code>chat-bbb</code></h3><p>是同一个人的第二个聊天账号，直接得到编号：</p><p><code>urn:onto:core:Person:example-001</code></p></div>
+  <div class="card"><span class="tag o">有两个人同名</span><h3><code>Sample Name</code></h3><p>不会随便选一个，而是返回“有歧义”和两个候选，由人来判断：</p><p><code>…:Person:example-003</code>、<code>…:Person:example-004</code></p></div>
+</div>
+<p class="sub" style="margin-top:12px">真实的注册表含有姓名和账号，应该放在你自己的私有仓库里，不要放进公开仓库。</p>
+</section>
+
+<a class="next" href="how.html"><span>接着看</span><b>怎么运作 →</b></a>
+</main>
+<footer><div class="wrap">ontology-core · MIT 许可证 · <a href="https://github.com/zhanglunet/ontology-core">GitHub</a> · <a href="https://github.com/zhanglunet/ontology-core/issues">反馈</a>。本站的数据全部虚构。</div></footer>
+<script src="site.js"></script>
+</body>
+</html>

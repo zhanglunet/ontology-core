@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>开始使用 · ontology-core</title>
+<meta name="description" content="让 AI 助手来做，或者自己运行命令，再接入自己的仓库。">
+<meta property="og:title" content="开始使用 · ontology-core">
+<meta property="og:description" content="让 AI 助手来做，或者自己运行命令，再接入自己的仓库。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ontology-core.pages.dev/start">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="index.html"><img src="favicon.svg" alt="">ontology-core</a><nav aria-label="全站栏目"><a href="index.html">首页</a><a href="about.html">能做什么</a><a href="example.html">看个例子</a><a href="how.html">怎么运作</a><a href="start.html" aria-current="page">开始使用</a><a href="help.html">常见问题</a><a href="https://github.com/zhanglunet/ontology-core">GitHub</a></nav></div></header>
+<main class="wrap">
+<div class="head"><h1>开始使用</h1><p class="lead">最省事的是让 AI 助手来做。想自己动手，五分钟能跑完一遍。</p><nav class="here" aria-label="本页目录"><a href="#skill">让 AI 助手来做</a><a href="#start">自己跑一遍</a><a href="#adopt">接入自己的仓库</a><a href="#tools">五个命令</a></nav></div>
+
+<section id="skill">
+<h2>在 Claude 里直接说要做什么</h2>
+<p class="sub">装好名为 <code>ontology</code> 的 skill，就不用记命令。它按三道门的顺序做，拿不准的列出来请你定。</p>
+<div class="grid g3" style="margin-bottom:14px">
+  <div class="card"><h3>“帮这个业务建本体”</h3><p>先定验收问题，再查资料、起草定义、质证数据，最后验收。</p></div>
+  <div class="card"><h3>“检查这张表”</h3><p>查重复、单位混用、看不懂的状态码和日期，并说明哪些列没查到。</p></div>
+  <div class="card"><h3>“这个名字对应谁”</h3><p>查人员对照表。有重名时列出候选，不替你挑。</p></div>
+</div>
+<div class="grid g2">
+  <div><h3>Claude Code</h3><p class="sub" style="margin-bottom:10px">依次输入两行，检查工具会一起装好。</p>
+  <div class="code"><button class="copy" type="button">复制</button><pre tabindex="0"><code>/plugin marketplace add zhanglunet/ontology-core
+/plugin install ontology-core@ontology-core</code></pre></div></div>
+  <div><h3>Codex、Cursor 等其他工具</h3><p class="sub" style="margin-bottom:10px">第一次使用时从 GitHub 下载检查工具，需要 Git 和网络。</p>
+  <div class="code"><button class="copy" type="button">复制</button><pre tabindex="0"><code>npx skills add zhanglunet/ontology-core</code></pre></div></div>
+</div>
+<p class="sub" style="margin-top:12px">两种方式都需要 Python 3。在 Claude Code 里，如果说完没有自动用上，输入 <code>/ontology-core:ontology</code>。做法全文见 <a href="https://github.com/zhanglunet/ontology-core/blob/main/skills/ontology/SKILL.md">SKILL.md</a>。</p>
+</section>
+
+<section id="start">
+<h2>五分钟跑一遍</h2>
+<p class="sub">想自己运行命令，从这里开始。需要 Git 和 Python 3，不用安装别的。以下命令用的都是仓库自带的虚构示例。</p>
+<div class="code"><button class="copy" type="button">复制</button><pre tabindex="0"><code>git clone https://github.com/zhanglunet/ontology-core.git
+cd ontology-core
+
+<i># 检查本体写得对不对</i>
+python3 tools/validate.py examples/fictional-meeting/ontology
+
+<i># 第一道门：检查资料</i>
+python3 tools/entry.py examples/fictional-entry/data --inventory examples/fictional-entry/sources.json
+
+<i># 第二道门：质证数据</i>
+python3 tools/cross_examine.py examples/fictional-meeting/data --ontology examples/fictional-meeting/ontology
+
+<i># 第三道门：运行验收问题</i>
+python3 tools/accept.py examples/fictional-meeting/data --ontology examples/fictional-meeting/ontology
+
+<i># 查一个账号对应谁</i>
+python3 tools/identity.py resolve examples/fictional-identity/identity.json chat-bbb</code></pre></div>
+<p class="sub" style="margin-top:12px">第一条命令会输出 <code id="ok-line">OK examples/fictional-meeting/ontology (core 0.5.0)</code>。其余命令输出 JSON 报告，有拦截项时退出码是 1，可以直接用在自动检查里。</p>
+</section>
+
+<section id="adopt">
+<h2>接入你自己的仓库</h2>
+<ol class="steps">
+  <li><div><h3>导出资料，写来源清单</h3><p>表格用 CSV、JSON 或 JSONL，文档用 Markdown。清单 <code>sources.json</code> 写明每个文件从哪来、谁能看、多少行、什么单位。照着 <a href="https://github.com/zhanglunet/ontology-core/tree/main/examples/fictional-entry">入口示例</a> 写最快。</p></div></li>
+  <li><div><h3>过第一道门</h3><p>按报告补齐说明。资料不能外传时加 <code>--counts-only</code>，报告里只有问题类型、位置和数量。</p></div></li>
+  <li><div><h3>写 <code>ontology/</code> 目录</h3><p>六个文件都要有，照着 <a href="https://github.com/zhanglunet/ontology-core/tree/main/examples/fictional-meeting/ontology">会议示例</a> 改。</p></div></li>
+  <li><div><h3>过第二、三道门</h3><p>先修数据，再验答案。真实数据的映射和答案放在私有仓库。</p></div></li>
+  <li><div><h3>加进自动检查，固定版本</h3><p>固定到发布版本的提交编号，而不是标签，因为标签可以被移动。编号在 <a href="https://github.com/zhanglunet/ontology-core/releases">GitHub 发布页</a> 上。</p></div></li>
+</ol>
+<div class="grid g2" style="margin-top:8px">
+<div class="scroll"><table class="stack"><thead><tr><th>文件</th><th>写什么</th></tr></thead><tbody>
+<tr><td><code>manifest.json</code></td><td>命名空间、核心版本、负责人、谁能看</td></tr>
+<tr><td><code>model.json</code></td><td>你的业务实体和关系</td></tr>
+<tr><td><code>mappings.json</code></td><td>实体对应哪张表、哪个接口</td></tr>
+<tr><td><code>capabilities.json</code></td><td>对外提供的能力，输入输出带类型</td></tr>
+<tr><td><code>aliases.json</code></td><td>别名、旧名和旧状态码</td></tr>
+<tr><td><code>probes.json</code></td><td>验收问题和标准答案</td></tr>
+</tbody></table></div>
+<div class="code"><button class="copy" type="button">复制</button><pre tabindex="0"><code><i># GitHub Actions 里的步骤</i>
+- uses: actions/checkout@v4
+- uses: actions/checkout@v4
+  with:
+    repository: zhanglunet/ontology-core
+    ref: 换成发布版本的提交编号 <i># v0.5.0</i>
+    path: .ontology-core
+- run: python3 .ontology-core/tools/validate.py ontology</code></pre></div>
+</div>
+</section>
+
+<section id="tools">
+<h2>五个命令</h2>
+<p class="sub">都在 <code>tools/</code> 目录里，只用 Python 标准库。</p>
+<div class="scroll"><table class="stack"><thead><tr><th>命令</th><th>什么时候用</th><th>规范</th></tr></thead><tbody>
+<tr><td><code>validate.py</code></td><td>改了本体定义，检查格式和引用对不对</td><td><a href="https://github.com/zhanglunet/ontology-core/blob/main/spec/manifest.md">manifest.md</a></td></tr>
+<tr><td><code>entry.py</code></td><td>起草之前，检查资料齐不齐、有没有说明</td><td><a href="https://github.com/zhanglunet/ontology-core/blob/main/spec/entry.md">entry.md</a></td></tr>
+<tr><td><code>cross_examine.py</code></td><td>载入之前，查数据里的重复、冲突和错误</td><td><a href="https://github.com/zhanglunet/ontology-core/blob/main/spec/governance.md">governance.md</a></td></tr>
+<tr><td><code>accept.py</code></td><td>载入之后，用验收问题检查能不能答对</td><td><a href="https://github.com/zhanglunet/ontology-core/blob/main/spec/manifest.md">manifest.md</a></td></tr>
+<tr><td><code>identity.py</code></td><td>检查身份注册表，查某个名字或账号对应谁</td><td><a href="https://github.com/zhanglunet/ontology-core/blob/main/spec/identity.md">identity.md</a></td></tr>
+</tbody></table></div>
+</section>
+
+<a class="next" href="help.html"><span>接着看</span><b>常见问题 →</b></a>
+</main>
+<footer><div class="wrap">ontology-core · MIT 许可证 · <a href="https://github.com/zhanglunet/ontology-core">GitHub</a> · <a href="https://github.com/zhanglunet/ontology-core/issues">反馈</a>。本站的数据全部虚构。</div></footer>
+<script src="site.js"></script>
+</body>
+</html>

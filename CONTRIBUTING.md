@@ -4,7 +4,7 @@
 - 对 `core/`、`spec/` 或 `tools/` 的改动，只要使用方仓库会察觉到，就在 `CHANGELOG.md` 的“未发布”下写一行。发布按 `spec/versioning.md` 进行。
 - 领域本体放在各自的仓库里（`ontology/` 目录）；本仓库只放共享核心、规范、校验器和虚构示例。
 - 本仓库不放真实姓名和名称、公司内部映射、生产环境的表结构或身份名单。示例全部虚构。
-- `site/` 是公开的官网，只有一个静态页面，不需要构建。合并到 `main` 后，会通过 Cloudflare Pages 发布到 <https://ontology-core.pages.dev>。页面与版本号、核心实体、示例文件或演示结果对不上时，`tests/test_site.py` 会失败；请在同一个 PR 里更新页面。
+- `site/` 是公开的官网，是几个静态页面，不需要构建，每页的菜单和页脚要保持一致。合并到 `main` 后，会通过 Cloudflare Pages 发布到 <https://ontology-core.pages.dev>。页面与版本号、核心实体、示例文件或演示结果对不上时，`tests/test_site.py` 会失败；请在同一个 PR 里更新页面。
 - 提交前运行：
 
 ```bash
