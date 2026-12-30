@@ -68,6 +68,13 @@ class DescribeTest(unittest.TestCase):
                           for c in self.catalog.describe("Ticket")["capabilities"]},
                          {("close_task", True), ("report_bug", True)})
 
+    def test_capability_for_anything(self):
+        for ref in ("*", {"type": "*"}):
+            self.catalog.ontologies[0].capabilities["inspect"] = {"input": {"subject": ref}, "write": False}
+            found = [c for c in self.catalog.describe("Ticket")["capabilities"]
+                     if c["capability"] == "inspect"]
+            self.assertEqual([(c["takes_it_as"], c["returns_it"]) for c in found], [(["subject"], False)])
+
     def test_who_points_to_it(self):
         found = {(r["concept"], r["relation"], r["points_to"])
                  for r in self.catalog.describe("Decision")["referenced_by"]}

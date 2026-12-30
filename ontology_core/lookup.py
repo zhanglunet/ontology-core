@@ -172,7 +172,7 @@ class Catalog:
             "stored_in": self.stored_in(concept),
             "visible_to": [{"ontology": o.namespace, "data_scope": o.manifest["data_scope"]}
                            for o in self.ontologies if o is one or self.maps(o, concept)],
-            "capabilities": self.used_by(line, [concept, *kinds]),
+            "capabilities": self.used_by([*line, "*"], [concept, *kinds, "*"]),
             "every_fact_needs": CORE["fact_envelope"]["required"],
         })
 
@@ -202,7 +202,8 @@ class Catalog:
 
     def used_by(self, line, kinds):
         """Capabilities that accept it (they take it, or something it
-        extends) or return it (it, or something that extends it)."""
+        extends) or return it (it, or something that extends it). Either may
+        be declared as anything ("*")."""
         found = []
         for one in self.ontologies:
             for name, spec in one.capabilities.items():
