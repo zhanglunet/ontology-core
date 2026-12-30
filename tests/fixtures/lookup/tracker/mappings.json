@@ -1,0 +1,7 @@
+{
+  "mappings": {
+    "Ticket": {"table": "tickets", "source": "example_db.tickets", "label": "待办", "fields": {"id": "ticket_no"}},
+    "Bug": {"table": "bugs", "label": "缺陷"},
+    "core:Person": {"table": "people", "label": "同事"}
+  }
+}

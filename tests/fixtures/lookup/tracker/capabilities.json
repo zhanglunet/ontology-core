@@ -1,0 +1,6 @@
+{
+  "capabilities": {
+    "close_task": {"input": {"task": "core:Task"}, "output": "Ticket", "write": true, "gate": "review"},
+    "report_bug": {"input": {"title": "string"}, "output": "Bug", "write": true, "gate": "review"}
+  }
+}

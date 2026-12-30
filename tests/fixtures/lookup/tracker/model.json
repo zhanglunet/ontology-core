@@ -1,0 +1,14 @@
+{
+  "entities": {
+    "Ticket": {
+      "extends": "core:Task",
+      "attributes": {
+        "status": {"enum": ["open", "done", "pending"], "meanings": {"open": "还没做完", "done": "做完并验收了"}},
+        "due_date": {"type": "date", "future": true}
+      },
+      "relations": {"follows_from": "core:Decision"},
+      "notes": "一件要跟进的事，虚构示例。"
+    },
+    "Bug": {"extends": "Ticket", "attributes": {"severity": {"enum": ["high", "low"]}}}
+  }
+}

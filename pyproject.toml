@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ontology-core"
+version = "0.5.0"  # same as core/core.json, see spec/versioning.md
+description = "一份共享的核心本体，加上查概念和检查数据的命令"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+
+[project.urls]
+Homepage = "https://ontology-core.pages.dev"
+Repository = "https://github.com/zhanglunet/ontology-core"
+
+[project.scripts]
+ontology-core = "ontology_core.cli:main"
+
+# tools/ and core/ stay where they are, for repositories that run
+# tools/*.py from a checkout; installed, they lie inside the package.
+[tool.setuptools]
+packages = ["ontology_core", "ontology_core.tools", "ontology_core.core"]
+
+[tool.setuptools.package-dir]
+"ontology_core.tools" = "tools"
+"ontology_core.core" = "core"
+
+[tool.setuptools.package-data]
+"ontology_core.core" = ["core.json"]

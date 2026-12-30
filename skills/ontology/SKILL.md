@@ -1,6 +1,6 @@
 ---
 name: ontology
-description: 用 ontology-core 为业务建本体，或检查数据表、人员对照表和已有的 ontology/ 目录。用户说“帮这个业务建本体”“梳理业务概念和关系”“检查这张表”“看看数据有没有重复、冲突、单位混用”“某个名字对应谁”“给仓库接入本体”，或提到本体、ontology、来源清单、验收问题时使用。只是读写、清洗表格或做图表时不用。
+description: 用 ontology-core 查业务概念的定义、为业务建本体，或检查数据表、人员对照表和已有的 ontology/ 目录。用户说“帮这个业务建本体”“梳理业务概念和关系”“这个状态是什么意思”“某个概念存在哪张表、谁能看”“检查这张表”“看看数据有没有重复、冲突、单位混用”“某个名字对应谁”“给仓库接入本体”，或提到本体、ontology、来源清单、验收问题时使用。只是读写、清洗表格或做图表时不用。
 ---
 
 # 建本体与查数据
@@ -28,6 +28,7 @@ ls "$CORE/tools" && echo "CORE=$CORE"
 
 | 用户想要 | 走哪条 |
 |---|---|
+| 知道一个概念、状态值或旧编码的意思，或者写代码前要弄清它 | D |
 | 为一个业务建本体，或给仓库接入本体 | A |
 | 检查一张或几张表 | B |
 | 查名字对应谁，检查人员对照表 | C |
@@ -123,6 +124,24 @@ python3 "$CORE/tools/identity.py" resolve <identity.json> <名字或账号> --ty
 ```
 
 查不到或有重名时照实说，列出候选请用户定，不要挑一个最像的。对照表和查询结果都含个人信息，不要写进公开仓库。
+
+## D. 查概念
+
+项目里要有 `ontology/` 目录。在项目目录里运行，结果都是 JSON：
+
+```bash
+PYTHONPATH="$CORE" python3 -m ontology_core describe <业务名称或概念名>
+PYTHONPATH="$CORE" python3 -m ontology_core value <状态值或旧编码>
+PYTHONPATH="$CORE" python3 -m ontology_core find <词>
+```
+
+装过 `ontology-core` 命令的，直接用它。目录在别处或要查几个仓库时，加 `--ontology <目录>`，可以重复。提示没有 `ontology_core` 这个模块时，说明那一版还没有这个功能：直接读项目的 `ontology/` 和 `$CORE/core/core.json`，并合上 `extends` 继承来的内容。
+
+- `status` 是 `ambiguous` 时有几个符合，列给用户选，或按上下文写全名再查，并说明你选了哪个。
+- `meaning_not_written` 里的取值没有逐个写明意思：看 `notes`，还没有就问用户，不要按字面猜。
+- 有 `problems` 时结果不全，要告诉用户。
+- `visible_to` 是谁能看。工具不检查权限，查数据和展示时你要照着做。
+- 没有查到不等于没有，它只比较用词。人和项目的名字走 C。
 
 ## 完成的标准
 
