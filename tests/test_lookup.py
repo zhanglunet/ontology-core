@@ -68,6 +68,14 @@ class DescribeTest(unittest.TestCase):
                           for c in self.catalog.describe("Ticket")["capabilities"]},
                          {("close_task", True), ("report_bug", True)})
 
+    def test_who_points_to_it(self):
+        found = {(r["concept"], r["relation"], r["points_to"])
+                 for r in self.catalog.describe("Decision")["referenced_by"]}
+        self.assertEqual(found, {("tracker:Ticket", "follows_from", "core:Decision"),
+                                 ("tracker:Bug", "follows_from", "core:Decision"),  # inherited
+                                 ("core:Evidence", "supports", "*"),
+                                 ("core:Permission", "governs", "*")})
+
     def test_where_it_is_stored_and_who_may_see_it(self):
         ticket = self.catalog.describe("待办")
         self.assertEqual(ticket["stored_in"], [{"ontology": "tracker", "source": "example_db.tickets",

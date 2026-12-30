@@ -181,13 +181,13 @@ class Catalog:
         return any(one.full(n) == concept for n in one.mappings)
 
     def referenced_by(self, line):
-        """Relations that may point to it, or to something it extends."""
+        """Relations, inherited ones too, that may point to it: to itself,
+        to something it extends, or to anything ("*")."""
         found = []
-        for concept, (one, name) in self.concepts.items():
-            own = (one.entities[name] if one else CORE["entities"][name]).get("relations", {})
-            for relation in own:
-                for target in self.fields(concept)[1][relation]:
-                    if target in line:
+        for concept in self.concepts:
+            for relation, targets in self.fields(concept)[1].items():
+                for target in targets:
+                    if target == "*" or target in line:
                         found.append({"concept": concept, "relation": relation, "points_to": target})
         return found
 

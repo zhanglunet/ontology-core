@@ -36,7 +36,7 @@ ontology-core value open --concept 决策
 | `problems` | 有目录没能用上，或根本没有找到目录。要告诉用户，这时的结果不全 |
 | `extends` | 它扩展自哪些概念。属性和关系已经把继承来的合在一起 |
 | `meaning_not_written` | 定义里没有逐个写明意思的取值。先看 `notes`，还没有就问用户，不要按字面猜 |
-| `referenced_by` | 哪些概念的哪条关系会指向它 |
+| `referenced_by` | 哪些概念的哪条关系会指向它，继承来的关系也算。`points_to` 是 `*` 的，表示那条关系可以指向任何概念 |
 | `stored_in` | `source` 是数据在源头的位置，`table` 是导出文件的名字，`fields` 是和本体名称不同的列 |
 | `visible_to` | 谁能看这些事实。查询和展示数据时要照着做，这个工具本身不检查权限 |
 | `capabilities` | 有哪些现成的能力可以用。`write` 为真的会写数据，`gate` 为 `review` 的要先经人批准 |
