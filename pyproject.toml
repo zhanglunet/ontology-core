@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ontology-core"
-version = "0.5.0"  # same as core/core.json, see spec/versioning.md
+version = "0.6.0"  # same as core/core.json, see spec/versioning.md
 description = "一份共享的核心本体，加上查概念和检查数据的命令"
 readme = "README.md"
 requires-python = ">=3.10"
