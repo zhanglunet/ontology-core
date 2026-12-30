@@ -15,7 +15,7 @@
 <body>
 <header class="top"><div class="wrap"><a class="brand" href="index.html"><img src="favicon.svg" alt="">ontology-core</a><nav aria-label="全站栏目"><a href="index.html">首页</a><a href="about.html">能做什么</a><a href="example.html">看个例子</a><a href="how.html">怎么运作</a><a href="start.html" aria-current="page">开始使用</a><a href="help.html">常见问题</a><a href="https://github.com/zhanglunet/ontology-core">GitHub</a></nav></div></header>
 <main class="wrap">
-<div class="head"><h1>开始使用</h1><p class="lead">最省事的是让 AI 助手来做。想自己动手，五分钟能跑完一遍。</p><nav class="here" aria-label="本页目录"><a href="#skill">让 AI 助手来做</a><a href="#start">自己跑一遍</a><a href="#adopt">接入自己的仓库</a><a href="#tools">五个命令</a></nav></div>
+<div class="head"><h1>开始使用</h1><p class="lead">最省事的是让 AI 助手来做。想自己动手，五分钟能跑完一遍。</p><nav class="here" aria-label="本页目录"><a href="#skill">让 AI 助手来做</a><a href="#lookup">查概念</a><a href="#start">自己跑一遍</a><a href="#adopt">接入自己的仓库</a><a href="#tools">五个检查命令</a></nav></div>
 
 <section id="skill">
 <h2>在 Claude 里直接说要做什么</h2>
@@ -33,6 +33,21 @@
   <div class="code"><button class="copy" type="button">复制</button><pre tabindex="0"><code>npx skills add zhanglunet/ontology-core</code></pre></div></div>
 </div>
 <p class="sub" style="margin-top:12px">两种方式都需要 Python 3。在 Claude Code 里，如果说完没有自动用上，输入 <code>/ontology-core:ontology</code>。做法全文见 <a href="https://github.com/zhanglunet/ontology-core/blob/main/skills/ontology/SKILL.md">SKILL.md</a>。</p>
+</section>
+
+<section id="lookup">
+<h2>写代码前，先查清概念</h2>
+<p class="sub">项目里有 <code>ontology/</code> 目录时，人和智能体都能按业务名称查：有哪些状态、各是什么意思、存在哪张表、谁能看。只读定义，不读业务数据。</p>
+<div class="grid g2">
+  <div><h3>让智能体自己装好再查</h3><p class="sub" style="margin-bottom:10px">在你的项目里，把这句话发给 Claude Code、Codex 或 Cursor。</p>
+  <div class="code"><button class="copy" type="button">复制</button><pre tabindex="0" style="white-space:pre-wrap;overflow-wrap:anywhere"><code>请读 https://raw.githubusercontent.com/zhanglunet/ontology-core/main/docs/agent.md ，装好 ontology-core，再告诉我当前项目里有哪些业务概念。</code></pre></div></div>
+  <div><h3>自己运行命令</h3><p class="sub" style="margin-bottom:10px">需要 Python 3.10 以上，结果是 JSON。</p>
+  <div class="code"><button class="copy" type="button">复制</button><pre tabindex="0"><code>pipx install git+https://github.com/zhanglunet/ontology-core
+ontology-core describe 待办   <i># 完整定义</i>
+ontology-core value pending   <i># 状态值的意思</i>
+ontology-core find 待办       <i># 按词找</i></code></pre></div></div>
+</div>
+<p class="sub" style="margin-top:12px">智能体不能运行命令，或手头没有这些仓库时，用只读的 <a href="https://github.com/zhanglunet/ontology-core/blob/main/docs/mcp.md">MCP 服务</a>，一次能查几个系统。它没有登录控制，默认只有本机能连。</p>
 </section>
 
 <section id="start">
@@ -55,7 +70,7 @@ python3 tools/accept.py examples/fictional-meeting/data --ontology examples/fict
 
 <i># 查一个账号对应谁</i>
 python3 tools/identity.py resolve examples/fictional-identity/identity.json chat-bbb</code></pre></div>
-<p class="sub" style="margin-top:12px">第一条命令会输出 <code id="ok-line">OK examples/fictional-meeting/ontology (core 0.5.0)</code>。其余命令输出 JSON 报告，有拦截项时退出码是 1，可以直接用在自动检查里。</p>
+<p class="sub" style="margin-top:12px">第一条命令会输出 <code id="ok-line">OK examples/fictional-meeting/ontology (core 0.6.0)</code>。其余命令输出 JSON 报告，有拦截项时退出码是 1，可以直接用在自动检查里。</p>
 </section>
 
 <section id="adopt">
@@ -81,14 +96,14 @@ python3 tools/identity.py resolve examples/fictional-identity/identity.json chat
 - uses: actions/checkout@v4
   with:
     repository: zhanglunet/ontology-core
-    ref: 换成发布版本的提交编号 <i># v0.5.0</i>
+    ref: 换成发布版本的提交编号 <i># v0.6.0</i>
     path: .ontology-core
 - run: python3 .ontology-core/tools/validate.py ontology</code></pre></div>
 </div>
 </section>
 
 <section id="tools">
-<h2>五个命令</h2>
+<h2>五个检查命令</h2>
 <p class="sub">都在 <code>tools/</code> 目录里，只用 Python 标准库。</p>
 <div class="scroll"><table class="stack"><thead><tr><th>命令</th><th>什么时候用</th><th>规范</th></tr></thead><tbody>
 <tr><td><code>validate.py</code></td><td>改了本体定义，检查格式和引用对不对</td><td><a href="https://github.com/zhanglunet/ontology-core/blob/main/spec/manifest.md">manifest.md</a></td></tr>
