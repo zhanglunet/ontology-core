@@ -75,6 +75,23 @@
 <p class="note">例子是虚构的。实线从上往下看：定义、编号、叫法、所在的仓库。虚线是事物之间的关系。</p>
 </section>
 
+<section id="features">
+<h2>有什么特点</h2>
+<p class="sub">每一条都写明它解决什么麻烦、靠什么做到。</p>
+<div class="scroll"><table class="stack features"><thead><tr><th>特点</th><th>常见的麻烦</th><th>怎么做到</th><th>细节</th></tr></thead><tbody>
+<tr><th scope="row">先查错，再使用</th><td data-l="常见的麻烦">表里有错，AI 照样给出答案，没人发现。</td><td data-l="怎么做到">起草之前、载入之前、载入之后各查一次。有拦截项就不算通过。</td><td><a href="how.html#gates">三道门</a></td></tr>
+<tr><th scope="row">拿不准的，交给人</th><td data-l="常见的麻烦">单位被悄悄换算，重名被悄悄合并，错了也看不出来。</td><td data-l="怎么做到">工具只标出问题、列出候选，不改数据，也不替你挑。</td><td><a href="example.html">看个例子</a></td></tr>
+<tr><th scope="row">叫法不同，也能对上</th><td data-l="常见的麻烦">同一个客户在几个系统里名字不同，被数成好几个。</td><td data-l="怎么做到">把各处的名称和账号登记到一个编号上，以后按编号找。编号不复用，也不改含义。</td><td><a href="example.html#identity">同名怎么办</a></td></tr>
+<tr><th scope="row">定义只有一份</th><td data-l="常见的麻烦">每个系统各写各的，同一个词有两个意思。</td><td data-l="怎么做到">12 个核心概念大家共用。各业务可以扩展，擅自重新定义会被拦下。</td><td><a href="how.html#core">核心概念</a></td></tr>
+<tr><th scope="row">数据不搬家</th><td data-l="常见的麻烦">数据集中到一处以后，很难再说清谁能看。</td><td data-l="怎么做到">数据和权限留在原来的系统。检查命令在你自己的机器上运行，不联网。</td><td><a href="about.html#why">为什么这样做</a></td></tr>
+<tr><th scope="row">每条事实都有依据</th><td data-l="常见的麻烦">AI 说得很肯定，问它从哪来的，却答不上。</td><td data-l="怎么做到">必须写明依据、时间、版本和谁能看，缺一样就拦截。</td><td><a href="how.html#fact">事实要带什么</a></td></tr>
+<tr><th scope="row">能不能答对，考了才算</th><td data-l="常见的麻烦">上线以后，才发现常问的问题答错了。</td><td data-l="怎么做到">事先写好问题和答案，逐题运行、比对，答错就不通过。</td><td><a href="how.html#gates">第三道门</a></td></tr>
+<tr><th scope="row">改动有记录</th><td data-l="常见的麻烦">定义被改了，没人知道是谁改的、为什么改。</td><td data-l="怎么做到">定义是文本文件，放在 Git 里。规范要求改动先评审，也能退回旧版。</td><td><a href="how.html#flow">全景</a></td></tr>
+<tr><th scope="row">上手轻</th><td data-l="常见的麻烦">先选平台、装软件，过很久才能开始。</td><td data-l="怎么做到">只需要 Python 3。装好 skill，在 Claude 里说一句话就能开始。开源，MIT 许可证。</td><td><a href="start.html">开始使用</a></td></tr>
+</tbody></table></div>
+<div class="card cannot"><span class="tag o">现在还做不到</span><ul><li><b>查询界面</b>：它不是平台。查询和问答由你自己的平台来做。</li><li><b>自动同步到平台</b>：目前只有接口规范，没有现成代码，要按你的平台来写。</li><li><b>查出所有错误</b>：只查它认得的问题。没有拦截，不等于没有错。</li></ul></div>
+</section>
+
 <section id="use">
 <h2>怎么用</h2>
 <p class="sub">两种方式用的是同一套检查工具。</p>
