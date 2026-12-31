@@ -129,7 +129,7 @@ python3 tools/cross_examine.py tests/fixtures/cross_examine/dirty
 1. 导出资料，写来源清单，过第一道门。
 2. 照着[会议示例](examples/fictional-meeting/ontology)写 `ontology/` 目录，格式见 [`spec/manifest.md`](spec/manifest.md)。
 3. 过第二、三道门。真实数据的映射和答案放在私有仓库，做法见 [`spec/enterprise-deployment.md`](spec/enterprise-deployment.md)。
-4. 把检查加进持续集成，固定到[发布版本](https://github.com/zhanglunet/ontology-core/releases)的提交编号。升级步骤见 [`spec/versioning.md`](spec/versioning.md)。
+4. 把检查加进持续集成，固定到[发布版本](https://github.com/zhanglunet/ontology-core/releases)的提交编号。用 GitHub 的仓库可以直接引用现成的检查，见 [`docs/github-action.md`](docs/github-action.md)。升级步骤见 [`spec/versioning.md`](spec/versioning.md)。
 
 ## 目录
 
@@ -149,10 +149,11 @@ tools/entry.py          # 第一道门：起草之前检查来源资料
 tools/cross_examine.py  # 第二道门：对源数据做质证
 tools/identity.py       # 身份注册表：检查、查询、导出
 tools/accept.py         # 第三道门：运行验收问题
+action.yml              # 给业务仓库引用的 GitHub 自动检查，脚本在 action/
 ontology_core/          # ontology-core 命令：查概念，也能运行上面的检查
 skills/ontology/        # 给 Claude 等智能体用的 skill
 .claude-plugin/         # Claude Code 插件的安装信息
-docs/                   # 架构图、给智能体的说明、MCP 的用法
+docs/                   # 架构图、给智能体的说明、MCP 和 GitHub 自动检查的用法
 site/                   # 官网页面
 examples/               # 虚构的完整示例
 tests/                  # 工具的测试

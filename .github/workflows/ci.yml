@@ -16,3 +16,17 @@ jobs:
       # The installed command must find tools/ and core/ without the repository.
       - run: pip install ".[mcp]" && cd "$RUNNER_TEMP" && ontology-core describe 待办 --ontology "$GITHUB_WORKSPACE/tests/fixtures/lookup/tracker"
       - run: python3 -m unittest tests.test_mcp -v  # skipped above, without the package
+  # The action as another repository uses it.
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        id: ontology
+        with:
+          ontology: examples/fictional-meeting/ontology
+          data: examples/fictional-meeting/data
+          identity: examples/fictional-identity/identity.json
+      - run: python3 "$TOOLS/validate.py" examples/fictional-meeting/ontology
+        env:
+          TOOLS: ${{ steps.ontology.outputs.tools }}
