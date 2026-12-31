@@ -8,7 +8,7 @@
 
 ```json
 {
-  "core_version": "0.6.0",
+  "core_version": "0.7.0",
   "entities": {
     "urn:onto:core:Person:example-001": {
       "names": ["Example Person", "E. Person"],
