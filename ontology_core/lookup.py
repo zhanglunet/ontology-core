@@ -129,7 +129,15 @@ class Catalog:
                      for rel, target in relations.items()}
         return attributes, relations
 
-    def attribute(self, spec):
+    def code_tables(self, one, enum):
+        """(ontology, table name, codes) that may be for an attribute of a
+        concept of `one`. Code tables do not say which attribute they are
+        for, so each one whose enum holds all of the new values is told."""
+        return [(owner, table, codes) for owner in self.ontologies if one in (None, owner)
+                for table, codes in owner.code_tables.items()
+                if codes and all(new in enum for new in codes.values())]
+
+    def attribute(self, spec, one):
         spec = dict(spec)
         if "enum" in spec:
             meanings = spec.get("meanings")
@@ -137,6 +145,15 @@ class Catalog:
                            if not (isinstance(meanings, dict) and is_text(meanings.get(str(v))))]
             if unexplained:
                 spec["meaning_not_written"] = unexplained
+            tables = [{"ontology": owner.namespace, "code_table": table, "codes": codes,
+                       # pending -> undecided, while pending is a current value too
+                       "same_word_other_value": [
+                           code for code, new in codes.items()
+                           if any(key(str(v)) == key(code) and v != new for v in spec["enum"])]}
+                      for owner, table, codes in self.code_tables(one, spec["enum"])
+                      if any(code != new for code, new in codes.items())]
+            if tables:
+                spec["old_codes"] = tables
         return spec
 
     def summary(self, concept):
@@ -166,7 +183,7 @@ class Catalog:
             "notes": spec.get("notes"),
             "extends": line[1:],
             "extended_by": kinds,
-            "attributes": {n: self.attribute(s) for n, s in attributes.items()},
+            "attributes": {n: self.attribute(s, one) for n, s in attributes.items()},
             "relations": relations,
             "referenced_by": self.referenced_by(line),
             "stored_in": self.stored_in(concept),
@@ -240,19 +257,13 @@ class Catalog:
                     if key(str(v)) == key(text):
                         current.append({**self.summary(name), "attribute": attr, "value": v,
                                         "meaning": meanings.get(str(v))})
-                # Code tables do not say which attribute they are for, so
-                # each one whose enum holds all of the new values is told.
-                for owner in self.ontologies:
-                    if one not in (None, owner):
-                        continue
-                    for table, codes in owner.code_tables.items():
-                        for code, new in codes.items():
-                            if key(code) == key(text) and code != new and all(
-                                    t in enum for t in codes.values()):
-                                old.append({**self.summary(name), "attribute": attr,
-                                            "ontology": owner.namespace, "code_table": table,
-                                            "old_code": code, "value": new,
-                                            "meaning": meanings.get(str(new))})
+                for owner, table, codes in self.code_tables(one, enum):
+                    for code, new in codes.items():
+                        if key(code) == key(text) and code != new:
+                            old.append({**self.summary(name), "attribute": attr,
+                                        "ontology": owner.namespace, "code_table": table,
+                                        "old_code": code, "value": new,
+                                        "meaning": meanings.get(str(new))})
         status = "found" if len(current) + len(old) == 1 else "ambiguous" if current or old else "none"
         return self.answer({"status": status, "asked": text, "current_value_of": current,
                             "old_code_for": old})
