@@ -2,6 +2,12 @@
 
 版本号的含义见 `spec/versioning.md`。
 
+## 未发布
+
+### 新增
+
+- `ontology-core describe` 和 MCP 的 `describe`：属性里多了 `old_codes`，列出源头系统的写法对应哪个值；两边都有、意思却不同的词另外标在 `same_word_other_value`。以前只有 `value` 能查到。
+
 ## 0.7.0 - 2026-12-31
 
 现成的 GitHub 自动检查：业务仓库加一行引用，每次改定义都自动查错。核心定义和各项检查没有变化。

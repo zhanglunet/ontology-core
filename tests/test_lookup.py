@@ -57,6 +57,23 @@ class DescribeTest(unittest.TestCase):
         self.assertNotIn("meaning_not_written",
                          self.catalog.describe("Decision")["attributes"]["status"])
 
+    def test_old_codes_are_shown_with_the_values(self):
+        for name in ("Ticket", "Bug"):  # inherited
+            self.assertEqual(self.catalog.describe(name)["attributes"]["status"]["old_codes"],
+                             [{"ontology": "tracker", "code_table": "ticket_status",
+                               "codes": {"1": "open", "2": "done"}, "same_word_other_value": []}])
+        self.assertNotIn("old_codes", self.catalog.describe("Bug")["attributes"]["severity"])
+
+    def test_same_word_for_another_value_is_named(self):
+        codes = {"decided": "decided", "pending": "undecided", "to_confirm": "pending"}
+        self.catalog.ontologies[1].code_tables = {"decision_status": codes}
+        found = self.catalog.describe("决策")["attributes"]["status"]["old_codes"]
+        self.assertEqual(found, [{"ontology": "meeting", "code_table": "decision_status",
+                                  "codes": codes, "same_word_other_value": ["pending"]}])
+        # Nothing to tell when every code is spelled like its value.
+        self.catalog.ontologies[1].code_tables = {"decision_status": {"decided": "decided"}}
+        self.assertNotIn("old_codes", self.catalog.describe("决策")["attributes"]["status"])
+
     def test_inheritance_decides_what_can_use_it(self):
         bug = self.catalog.describe("Bug")
         self.assertIn({"concept": "core:Decision", "relation": "spawns", "points_to": "core:Task"},
@@ -223,7 +240,7 @@ class DocsTest(unittest.TestCase):
         fields = re.findall(r"^\| `(\w+)` \|", self.read("docs/agent.md"), re.M)
         ticket = Catalog([TRACKER]).describe("待办")
         self.assertGreater(len(fields), 5)
-        for field in set(fields) - {"problems", "meaning_not_written"}:
+        for field in set(fields) - {"problems", "meaning_not_written", "old_codes"}:
             self.assertIn(field, ticket)
 
 
