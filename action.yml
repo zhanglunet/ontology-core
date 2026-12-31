@@ -1,0 +1,28 @@
+name: 本体检查
+description: 检查仓库里的 ontology/ 目录；给了虚构数据时，再检查数据并运行验收问题
+inputs:
+  ontology:
+    description: 本体定义所在的目录
+    default: ontology
+  data:
+    description: 虚构数据的目录。填了就检查数据并运行验收问题。结果会引用原文，不要放真实数据
+    default: ""
+  identity:
+    description: 身份注册表文件。填了就一起检查
+    default: ""
+outputs:
+  tools:
+    description: 检查工具所在的目录，后面的步骤可以直接运行里面的脚本
+    value: ${{ steps.check.outputs.tools }}
+runs:
+  using: composite
+  steps:
+    - name: Check the ontology
+      id: check
+      shell: bash
+      # Inputs go through the environment, so their text never becomes shell code.
+      env:
+        ONTOLOGY_DIR: ${{ inputs.ontology }}
+        ONTOLOGY_DATA: ${{ inputs.data }}
+        ONTOLOGY_IDENTITY: ${{ inputs.identity }}
+      run: python3 "$GITHUB_ACTION_PATH/action/check.py"

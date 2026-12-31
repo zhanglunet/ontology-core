@@ -87,7 +87,7 @@ python3 "$CORE/tools/accept.py" <数据目录> --ontology <ontology 目录>
 
 真实答案不便放进仓库时，单独放一份，用 `--probes <文件>` 指定。答错时先查定义和数据，不要改答案来凑。
 
-**7. 接入自动检查（用户要接入仓库时）。** 在持续集成里固定一个已发布版本的提交号，至少运行 `validate.py`；有虚构数据时再运行 `accept.py`。写法和升级步骤见 `$CORE/spec/versioning.md`。
+**7. 接入自动检查（用户要接入仓库时）。** 在持续集成里固定一个已发布版本的提交号，至少运行 `validate.py`；有虚构数据时再运行 `accept.py`。仓库在 GitHub 上、`$CORE/action.yml` 也存在时，直接引用现成的检查，写法见 `$CORE/docs/github-action.md`。其他写法和升级步骤见 `$CORE/spec/versioning.md`。
 
 ## B. 检查一张表
 
