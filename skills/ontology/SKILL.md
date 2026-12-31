@@ -14,8 +14,8 @@ description: 用 ontology-core 查业务概念的定义、为业务建本体，�
 ```bash
 CORE="${CLAUDE_PLUGIN_ROOT}"
 if [ ! -f "$CORE/tools/entry.py" ]; then
-  CORE="$HOME/.cache/ontology-core/v0.6.0"
-  [ -f "$CORE/tools/entry.py" ] || git -c advice.detachedHead=false clone -q --depth 1 --branch v0.6.0 https://github.com/zhanglunet/ontology-core "$CORE"
+  CORE="$HOME/.cache/ontology-core/v0.7.0"
+  [ -f "$CORE/tools/entry.py" ] || git -c advice.detachedHead=false clone -q --depth 1 --branch v0.7.0 https://github.com/zhanglunet/ontology-core "$CORE"
 fi
 ls "$CORE/tools" && echo "CORE=$CORE"
 ```
